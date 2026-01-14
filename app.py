@@ -1,0 +1,982 @@
+import io
+import os
+import re
+import sqlite3
+from datetime import datetime
+from io import BytesIO
+
+import pytesseract
+from flask import (Flask, jsonify, redirect, render_template, request,
+                   send_file, send_from_directory, session, url_for, abort)
+from PIL import Image
+from PIL import Image as PILImage
+from PIL import ImageDraw, ImageFont
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
+from reportlab.lib.pagesizes import A4, landscape, legal
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.units import mm
+from reportlab.pdfgen import canvas
+from reportlab.platypus import Image
+from reportlab.platypus import Image as RLImage
+from reportlab.platypus import (Paragraph, SimpleDocTemplate, Spacer, Table,
+                                TableStyle)
+
+app = Flask(__name__, template_folder="templates")
+app.secret_key = "***REMOVED***"
+
+@app.route('/photos/<path:filename>')
+def photos(filename):
+    return send_from_directory('photos', filename)
+
+# =====================
+# CONFIG
+# =====================
+DB_PATH = "absensi.db"
+UPLOAD_DIR = "photos"
+FONT_PATH = "/System/Library/Fonts/Supplemental/Arial.ttf"
+FONT_SIZE = 35
+TEXT_COLOR = (255, 255, 255)
+SHADOW_COLOR = (0, 0, 0)
+MARGIN = 30
+LINE_SPACING = 6
+
+NAMA_BULAN_ID = {
+    1: "Januari",
+    2: "Februari",
+    3: "Maret",
+    4: "April",
+    5: "Mei",
+    6: "Juni",
+    7: "Juli",
+    8: "Agustus",
+    9: "September",
+    10: "Oktober",
+    11: "November",
+    12: "Desember",
+}
+
+os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+# =====================
+# DATABASE INIT
+# =====================
+def init_db():
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+
+    c.execute("""
+    CREATE TABLE IF NOT EXISTS users (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        username TEXT UNIQUE,
+        password TEXT,
+        nama TEXT,
+        nip TEXT,
+        instansi TEXT,
+        desa TEXT,
+        kecamatan TEXT,
+        kabupaten TEXT,
+        provinsi TEXT,
+        role TEXT DEFAULT 'user'
+    )
+    """)
+
+    c.execute("""
+    CREATE TABLE IF NOT EXISTS absensi (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER,
+        timestamp TEXT,
+        foto_path TEXT,
+        watermark_text TEXT
+    )
+    """)
+
+    c.execute("""
+    CREATE TABLE IF NOT EXISTS kegiatan (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER,
+        timestamp TEXT,
+        foto_path TEXT,
+        uraian TEXT,
+        hasil TEXT
+    )
+    """)
+
+
+    conn.commit()
+    conn.close()
+
+init_db()
+
+# =====================
+# HELPER
+# =====================
+def waktu_absen(now):
+    if 6 <= now.hour < 12:
+        return "datang"
+    elif 13 <= now.hour <= 19:
+        return "pulang"
+    return "datang"
+
+
+def get_index_number(user_id):
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    c.execute("SELECT COUNT(*) FROM absensi WHERE user_id=?", (user_id,))
+    count = c.fetchone()[0]
+    conn.close()
+    return count + 1
+
+
+def extract_status_absen(watermark_text):
+    if not watermark_text:
+        return "-"
+    for line in watermark_text.split("\n"):
+        line_lower = line.lower().strip()
+        if line_lower.startswith("status:"):
+            return line_lower.replace("status:", "").strip()
+    return "-"
+
+
+def extract_koordinat(text):
+    if not text:
+        return "-"
+
+    for line in text.splitlines():
+        line = line.strip()
+
+        # CASE 1: -5.5476°, 120.1759°
+        m = re.search(
+            r'(-?\d+\.\d+)\s*°?\s*,\s*(-?\d+\.\d+)\s*°?',
+            line
+        )
+        if m:
+            return f"{m.group(1)}, {m.group(2)}"
+
+        # CASE 2: -3,4001S, +119,1969E
+        m = re.search(
+            r'([+-]?\d+,\d+)\s*([NS])\s*,\s*([+-]?\d+,\d+)\s*([EW])',
+            line,
+            re.IGNORECASE
+        )
+        if m:
+            lat, ns, lon, ew = m.groups()
+
+            lat = lat.replace(",", ".")
+            lon = lon.replace(",", ".")
+
+            if ns.upper() == "S":
+                lat = f"-{lat}"
+            if ew.upper() == "W":
+                lon = f"-{lon}"
+
+            return f"{lat}, {lon}"
+
+    return "-"
+
+
+def add_watermark(image, text):
+    draw = ImageDraw.Draw(image)
+    font = ImageFont.truetype(FONT_PATH, FONT_SIZE)
+
+    lines = text.split("\n")
+    boxes = [draw.textbbox((0, 0), l, font=font) for l in lines]
+    heights = [(b[3] - b[1]) for b in boxes]
+
+    total_height = sum(heights) + LINE_SPACING * (len(lines) - 1)
+    y = image.height - total_height - MARGIN
+
+    for line, box, h in zip(lines, boxes, heights):
+        text_width = box[2] - box[0]
+        x = image.width - text_width - MARGIN  # rata kiri, blok kanan
+
+        draw.text((x+2, y+2), line, font=font, fill=SHADOW_COLOR)
+        draw.text((x, y), line, font=font, fill=TEXT_COLOR)
+
+        y += h + LINE_SPACING
+
+    return image
+
+
+# =====================
+# ROUTES
+# =====================
+@app.route("/set-coordinate", methods=["POST"])
+def set_coordinate():
+    if "user" not in session:
+        return jsonify({"error": "unauthorized"}), 401
+
+    data = request.json
+    session["user"]["lat"] = data.get("lat")
+    session["user"]["lon"] = data.get("lon")
+    return jsonify({"success": True})
+
+
+@app.route("/get-metadata")
+def get_metadata():
+    if "user" not in session:
+        return jsonify({"error": "unauthorized"}), 401
+
+    user = session["user"]
+
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    c.execute(
+        "SELECT COUNT(*) FROM absensi WHERE user_id=?",
+        (user["id"],)
+    )
+    count = c.fetchone()[0]
+    conn.close()
+
+    # Jika koordinat tidak ada di session, gunakan default kosong
+    lat = user.get("lat", "")
+    lon = user.get("lon", "")
+
+    return jsonify({
+        "nama": user["nama"],
+        "instansi": user["instansi"],
+        "desa": user["desa"],
+        "kecamatan": user["kecamatan"],
+        "kabupaten": user["kabupaten"],
+        "provinsi": user["provinsi"],
+        "lat": lat,
+        "lon": lon,
+        "index_number": count + 1
+    })
+
+
+@app.route("/")
+def root_redirect():
+    if "user" not in session:
+        return redirect(url_for("login"))
+    return redirect(url_for("dashboard"))
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        username = request.form["username"]
+        password = request.form["password"]
+
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        c.execute("""
+            SELECT id, nama, instansi, desa, kecamatan, kabupaten, provinsi, role
+            FROM users WHERE username=? AND password=?
+        """, (username, password))
+        user = c.fetchone()
+        conn.close()
+
+        if not user:
+            return "Login gagal", 401
+
+        session["user"] = {
+            "id": user[0],
+            "nama": user[1],
+            "instansi": user[2],
+            "desa": user[3],
+            "kecamatan": user[4],
+            "kabupaten": user[5],
+            "provinsi": user[6],
+            "role": user[7]
+        }
+
+        return redirect(url_for("dashboard"))
+
+    return render_template("login.html")
+
+
+@app.route("/logout")
+def logout():
+    session.clear()
+    return redirect(url_for("login"))
+
+
+@app.route("/dashboard")
+def dashboard():
+    if "user" not in session:
+        return redirect(url_for("login"))
+
+    user = session["user"]
+
+    # fallback jika session lama
+    role = user.get("role", "user")
+
+    return render_template(
+        "dashboard.html",
+        nama=user["nama"],
+        role=role
+    )
+
+
+@app.route("/absen", methods=["GET", "POST"])
+def absensi():
+    if "user" not in session:
+        return redirect(url_for("login"))
+
+    if request.method == "POST":
+        if "photo" not in request.files:
+            return "Foto wajib diisi", 400
+
+        user = session["user"]
+        file = request.files["photo"]
+        now = datetime.now()
+
+        index_number = get_index_number(user["id"])
+        absen = waktu_absen(now)
+
+        image = PILImage.open(file.stream).convert("RGBA")
+        image = image.resize((972, 1296), PILImage.LANCZOS)
+
+        nama = request.form.get("nama") or user["nama"]
+        instansi = request.form.get("instansi") or user["instansi"]
+        desa = request.form.get("desa") or user["desa"]
+        kecamatan = request.form.get("kecamatan") or user["kecamatan"]
+        kabupaten = request.form.get("kabupaten") or user["kabupaten"]
+        provinsi = request.form.get("provinsi") or user["provinsi"]
+        lat = request.form.get("lat") or "-3.4001S"
+        lon = request.form.get("lon") or "+119.1969E"
+        coords = f"{lat}, {lon}"
+
+        watermark = f"""{now.strftime('%d %b %Y %H:%M:%S')}
+{coords}
+273° W
+{desa}
+Kecamatan {kecamatan}
+Kabupaten {kabupaten}
+{provinsi}
+Altitude:75.1msnm
+Speed:1.8km/h
+Status: {absen}
+{instansi}
+{nama}
+Index number: {index_number}"""
+
+        image = add_watermark(image, watermark)
+
+        filename = f"{now.strftime('%Y%m%d%H%M%S')}_{index_number}.jpg"
+        path = os.path.join(UPLOAD_DIR, filename)
+        image.convert("RGB").save(path, quality=95)
+
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        c.execute("""
+            INSERT INTO absensi (user_id, timestamp, foto_path, watermark_text)
+            VALUES (?, ?, ?, ?)
+        """, (user["id"], now.strftime("%Y-%m-%d %H:%M:%S"), path, watermark))
+        conn.commit()
+        conn.close()
+
+        return redirect(url_for("absensi"))
+
+    return render_template("absen.html")
+
+
+@app.route("/kegiatan", methods=["GET", "POST"])
+def kegiatan():
+    if "user" not in session:
+        return redirect(url_for("login"))
+
+    if request.method == "POST":
+        if "foto_kegiatan" not in request.files:
+            return "Foto kegiatan wajib diisi", 400
+
+        user = session["user"]
+        file = request.files["foto_kegiatan"]
+
+        # Ambil timestamp dari form, default sekarang jika kosong
+        ts_str = request.form.get("timestamp")
+        if ts_str:
+            timestamp = datetime.strptime(ts_str, "%Y-%m-%dT%H:%M")
+        else:
+            timestamp = datetime.now()
+
+        uraian = request.form.get("uraian_kegiatan", "")
+        hasil = request.form.get("hasil_kegiatan", "")
+
+        # Simpan foto
+        filename = f"{timestamp.strftime('%Y%m%d%H%M%S')}_kegiatan.jpg"
+        path = os.path.join(UPLOAD_DIR, filename)
+        image = PILImage.open(file.stream).convert("RGB")
+        image.save(path, quality=90)
+
+        # Simpan ke DB
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        c.execute("""
+            INSERT INTO kegiatan (user_id, timestamp, foto_path, uraian, hasil)
+            VALUES (?, ?, ?, ?, ?)
+        """, (user["id"], timestamp.strftime("%Y-%m-%d %H:%M:%S"), path, uraian, hasil))
+        conn.commit()
+        conn.close()
+
+        return redirect(url_for("kegiatan"))
+
+    # Default timestamp sekarang untuk input datetime-local
+    now = datetime.now().strftime("%Y-%m-%dT%H:%M")
+    return render_template("kegiatan.html", now=now)
+
+
+def admin_only():
+    if "user" not in session or session["user"]["role"] != "admin":
+        abort(403)
+
+
+@app.route("/admin/absensi")
+def admin_absensi():
+    admin_only()
+    if "user" not in session:
+        return redirect(url_for("login"))
+
+    # (OPSIONAL) batasi hanya admin
+    # if session["user"]["username"] != "admin":
+    #     return "Unauthorized", 403
+
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    c.execute("""
+        SELECT 
+            a.id,
+            u.nama,
+            a.timestamp,
+            a.foto_path,
+            a.watermark_text
+        FROM absensi a
+        JOIN users u ON a.user_id = u.id
+        ORDER BY a.timestamp DESC
+    """)
+    rows = c.fetchall()
+    conn.close()
+
+    return render_template("admin_absensi.html", rows=rows)
+
+
+@app.route("/admin/absensi/delete/<int:absen_id>", methods=["POST"])
+def delete_absensi(absen_id):
+    if "user" not in session:
+        return redirect(url_for("login"))
+
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+
+    # Ambil foto_path dulu
+    c.execute("SELECT foto_path FROM absensi WHERE id=?", (absen_id,))
+    row = c.fetchone()
+
+    if not row:
+        conn.close()
+        return "Data tidak ditemukan", 404
+
+    foto_path = row[0]
+
+    # Hapus DB
+    c.execute("DELETE FROM absensi WHERE id=?", (absen_id,))
+    conn.commit()
+    conn.close()
+
+    # Hapus file foto
+    if foto_path and os.path.exists(foto_path):
+        try:
+            os.remove(foto_path)
+        except Exception as e:
+            print("Gagal hapus foto:", e)
+
+    return redirect(url_for("admin_absensi"))
+
+
+@app.route("/check-today")
+def check_today():
+    if "user" not in session:
+        return jsonify({"error": "unauthorized"}), 401
+
+    user_id = session["user"]["id"]
+    today = datetime.now().strftime("%Y-%m-%d")
+    now = datetime.now()
+
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+
+    # Absen datang pagi
+    c.execute("""
+        SELECT timestamp FROM absensi
+        WHERE user_id=? AND DATE(timestamp)=? AND CAST(strftime('%H', timestamp) AS INTEGER) < 12
+    """, (user_id, today))
+    datang = c.fetchone() is not None
+
+    # Absen pulang sore
+    c.execute("""
+        SELECT timestamp FROM absensi
+        WHERE user_id=? AND DATE(timestamp)=? AND CAST(strftime('%H', timestamp) AS INTEGER) >= 13
+    """, (user_id, today))
+    pulang = c.fetchone() is not None
+
+    # Kegiatan
+    c.execute("""
+        SELECT id FROM kegiatan
+        WHERE user_id=? AND DATE(timestamp)=?
+    """, (user_id, today))
+    kegiatan = c.fetchone() is not None
+
+    conn.close()
+
+    # Tentukan absen expected berdasarkan jam sekarang
+    absen_datang_expected = not datang and now.hour >= 6
+    absen_pulang_expected = not pulang and now.hour >= 13
+
+    return jsonify({
+        "datang": datang,
+        "pulang": pulang,
+        "kegiatan": kegiatan,
+        "absen_datang_expected": absen_datang_expected,
+        "absen_pulang_expected": absen_pulang_expected
+    })
+
+
+@app.route("/absensi-log")
+def absensi_log():
+    if "user" not in session:
+        return redirect(url_for("login"))
+
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    c.execute("""
+        SELECT timestamp, foto_path, watermark_text
+        FROM absensi
+        WHERE user_id=?
+        ORDER BY timestamp DESC
+    """, (session["user"]["id"],))
+    rows = c.fetchall()
+    conn.close()
+
+    return render_template("absensi_log.html", rows=rows)
+
+
+@app.route("/manual-absen", methods=["GET", "POST"])
+def manual_absen():
+    if "user" not in session:
+        return redirect(url_for("login"))
+
+    user = session["user"]
+
+    if request.method == "POST":
+        if "photo" not in request.files:
+            return "Foto wajib diisi", 400
+
+        file = request.files["photo"]
+
+        # Ambil timestamp dari form
+        ts_str = request.form.get("timestamp")
+        if ts_str:
+            # "2026-01-13T21:50" -> datetime
+            timestamp = datetime.strptime(ts_str, "%Y-%m-%dT%H:%M")
+        else:
+            timestamp = datetime.now()
+            
+        absen = waktu_absen(timestamp)
+
+        index_number = get_index_number(user["id"])
+
+        # Simpan foto tanpa watermark
+        image = PILImage.open(file.stream).convert("RGB")
+        filename = f"{timestamp.strftime('%Y%m%d%H%M%S')}_manual_{index_number}.jpg"
+        path = os.path.join(UPLOAD_DIR, filename)
+        image.save(path, quality=95)
+
+        # Ambil metadata dari form
+        nama = request.form.get("nama") or user["nama"]
+        instansi = request.form.get("instansi") or user["instansi"]
+        desa = request.form.get("desa") or user["desa"]
+        kecamatan = request.form.get("kecamatan") or user["kecamatan"]
+        kabupaten = request.form.get("kabupaten") or user["kabupaten"]
+        provinsi = request.form.get("provinsi") or user["provinsi"]
+        lat = request.form.get("lat") or ""
+        lon = request.form.get("lon") or ""
+
+        watermark_text = f"""Manual submit:
+{timestamp.strftime('%d %b %Y %H:%M:%S')}
+{lat}, {lon}
+{desa}
+Kecamatan {kecamatan}
+Kabupaten {kabupaten}
+{provinsi}
+Altitude:75.1msnm
+Speed:1.8km/h
+Status: {absen}
+Instansi: {instansi}
+Nama: {nama}
+Index number: {index_number}"""
+
+        # Simpan ke DB
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        c.execute("""
+            INSERT INTO absensi (user_id, timestamp, foto_path, watermark_text)
+            VALUES (?, ?, ?, ?)
+        """, (user["id"], timestamp.strftime("%Y-%m-%d %H:%M:%S"), path, watermark_text))
+        conn.commit()
+        conn.close()
+
+        return redirect(url_for("manual_absen"))
+
+    # GET request
+    # Default timestamp sekarang untuk input datetime-local
+    now = datetime.now().strftime("%Y-%m-%dT%H:%M")
+    return render_template("manual_absen.html", user=user, now=now)
+
+
+@app.route("/export-absensi-bulanan", methods=["GET", "POST"])
+def export_absensi_bulanan():
+    if "user" not in session:
+        return redirect(url_for("login"))
+
+    user = session["user"]
+
+    if request.method == "POST":
+        bulan = int(request.form.get("bulan"))
+        tahun = int(request.form.get("tahun"))
+
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+
+        c.execute("""
+            SELECT 
+                a.timestamp,
+                a.foto_path,
+                a.watermark_text,
+                k.uraian,
+                k.hasil
+            FROM absensi a
+            LEFT JOIN kegiatan k
+              ON DATE(a.timestamp) = DATE(k.timestamp)
+             AND k.user_id = a.user_id
+            WHERE a.user_id = ?
+              AND strftime('%m', a.timestamp) = ?
+              AND strftime('%Y', a.timestamp) = ?
+            ORDER BY a.timestamp ASC
+        """, (user["id"], f"{bulan:02d}", str(tahun)))
+
+        rows = c.fetchall()
+        conn.close()
+
+        if not rows:
+            return "Belum ada data absensi untuk bulan ini", 400
+
+        # ==========================
+        # HELPER FUNCTIONS
+        # ==========================
+        def extract_tanggal(ts):
+            return ts.split(" ")[0]
+
+        def extract_waktu(ts):
+            return ts.split(" ")[1][:5]
+
+        # ==========================
+        # GROUP DATA PER HARI
+        # ==========================
+        from collections import defaultdict
+
+        data_harian = defaultdict(lambda: {
+            "datang": {},
+            "pulang": {},
+            "uraian": "-",
+            "hasil": "-"
+        })
+
+        for timestamp, foto_path, watermark_text, uraian, hasil in rows:
+            tanggal = extract_tanggal(timestamp)
+            waktu = extract_waktu(timestamp)
+            status = extract_status_absen(watermark_text)
+            koordinat = extract_koordinat(watermark_text)
+            if koordinat != "-":
+                koordinat = koordinat.replace(",", ",\n")
+            # Foto
+            if foto_path and os.path.exists(foto_path):
+                try:
+                    img = RLImage(foto_path, width=50, height=50)
+                except:
+                    img = Paragraph("Foto Error", styleN)
+            else:
+                img = Paragraph("-", styleN)
+
+            if "datang" in status:
+                data_harian[tanggal]["datang"] = {
+                    "waktu": waktu,
+                    "koordinat": koordinat,
+                    "foto": img
+                }
+                if uraian:
+                    data_harian[tanggal]["uraian"] = uraian
+
+            elif "pulang" in status:
+                data_harian[tanggal]["pulang"] = {
+                    "waktu": waktu,
+                    "koordinat": koordinat,
+                    "foto": img
+                }
+                if hasil:
+                    data_harian[tanggal]["hasil"] = hasil
+
+        # ==========================
+        # PDF SETUP
+        # ==========================
+        buffer = io.BytesIO()
+        page_width, page_height = landscape(legal)
+
+        margin_ratio = 0.02
+        left_margin = right_margin = page_width * margin_ratio
+        table_width = page_width * (1 - 2 * margin_ratio)
+
+        doc = SimpleDocTemplate(
+            buffer,
+            pagesize=landscape(legal),
+            leftMargin=left_margin,
+            rightMargin=right_margin,
+            topMargin=20,
+            bottomMargin=20
+        )
+
+        styles = getSampleStyleSheet()
+        styleN = styles["Normal"]
+        styleB = styles["Heading4"]
+        styleB.fontSize = 10
+        styleN.fontSize = 9
+
+        elements = []
+
+        # ==========================
+        # HEADER
+        # ==========================
+        style_header_title = ParagraphStyle(
+            "header_title",
+            fontSize=16,
+            alignment=TA_CENTER,
+            leading=18
+        )
+
+        header_shift = page_width * 0.02
+        style_header_sub = ParagraphStyle(
+            "header_sub",
+            fontSize=12,
+            leftIndent=left_margin + header_shift
+        )
+        
+        nama_bulan = NAMA_BULAN_ID.get(bulan, str(bulan))
+
+        header_text = [
+            Paragraph(f"ABSEN MANUAL PENYULUH PERTANIAN TAHUN {tahun}", style_header_title),
+            Paragraph(f"<b>Bulan</b>: {nama_bulan}", style_header_sub),
+            Paragraph(f"<b>Nama Penyuluh</b>: {user['nama']}", style_header_sub),
+            Paragraph(f"<b>Wilayah Binaan</b>: {user['desa']}", style_header_sub),
+            Paragraph(f"- Provinsi: {user['provinsi']}", style_header_sub),
+            Paragraph(f"- Kabupaten: {user['kabupaten']}", style_header_sub),
+            Paragraph(f"- Kecamatan: {user['kecamatan']}", style_header_sub),
+            Paragraph(f"- BPP: {user.get('instansi','-')}", style_header_sub)
+        ]
+
+        for line in header_text:
+            elements.append(line)
+
+        elements.append(Spacer(1, 10))
+
+        # ==========================
+        # TABLE HEADER
+        # ==========================
+        table_data = [
+            [
+                "No", "Tanggal", "Nama",
+                "Absen Datang", "", "", "",
+                "Absen Pulang", "", "", ""
+            ],
+            [
+                "", "", "",
+                "Waktu", "Koordinat", "Uraian Kegiatan", "Foto",
+                "Waktu", "Koordinat", "Hasil Kegiatan", "Foto"
+            ]
+        ]
+
+        col_ratios = [
+            0.03,  # No (diperkecil)
+            0.08,  # Tanggal
+            0.12,  # Nama
+
+            0.045, # Datang - Waktu (diperkecil)
+            0.09,  # Datang - Koordinat (ditambah)
+            0.135, # Datang - Uraian (ditambah)
+            0.07,  # Datang - Foto
+
+            0.045, # Pulang - Waktu (diperkecil)
+            0.09,  # Pulang - Koordinat (ditambah)
+            0.135, # Pulang - Hasil (ditambah)
+            0.07   # Pulang - Foto
+        ]
+
+        col_widths = [table_width * r for r in col_ratios]
+
+        # ==========================
+        # TABLE ROWS
+        # ==========================
+        for i, (tanggal, data) in enumerate(sorted(data_harian.items()), start=1):
+
+            datang = data["datang"]
+            pulang = data["pulang"]
+
+            table_data.append([
+                Paragraph(str(i), styleN),
+                Paragraph(tanggal, styleN),
+                Paragraph(user["nama"], styleN),
+
+                Paragraph(datang.get("waktu", "-"), styleN),
+                Paragraph(datang.get("koordinat", "-"), styleN),
+                Paragraph(data["uraian"], styleN),
+                datang.get("foto", Paragraph("-", styleN)),
+
+                Paragraph(pulang.get("waktu", "-"), styleN),
+                Paragraph(pulang.get("koordinat", "-"), styleN),
+                Paragraph(data["hasil"], styleN),
+                pulang.get("foto", Paragraph("-", styleN)),
+            ])
+
+        t = Table(table_data, colWidths=col_widths, repeatRows=2)
+        t.setStyle(TableStyle([
+            # GRID & ALIGN
+            ('GRID', (0,0), (-1,-1), 0.5, colors.black),
+            ('ALIGN', (0,0), (-1,-1), 'CENTER'),
+            ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
+
+            # BACKGROUND HEADER
+            ('BACKGROUND', (0,0), (-1,1), colors.lightgrey),
+
+            # === MERGE HEADER ===
+            ('SPAN', (0,0), (0,1)),   # No
+            ('SPAN', (1,0), (1,1)),   # Tanggal
+            ('SPAN', (2,0), (2,1)),   # Nama
+
+            ('SPAN', (3,0), (6,0)),   # Absen Datang
+            ('SPAN', (7,0), (10,0)),  # Absen Pulang
+        ]))
+
+        elements.append(t)
+
+        # ==========================
+        # TANDA TANGAN (FINAL ALIGN)
+        # ==========================
+        elements.append(Spacer(1, 20))
+
+        # === TANGGAL (KANAN ATAS) ===
+        bulan_id = {
+            "January": "Januari", "February": "Februari", "March": "Maret",
+            "April": "April", "May": "Mei", "June": "Juni",
+            "July": "Juli", "August": "Agustus", "September": "September",
+            "October": "Oktober", "November": "November", "December": "Desember"
+        }
+
+        now = datetime.now()
+        tanggal_cetak = f"{user['kecamatan'].upper()}, {now.day} {bulan_id[now.strftime('%B')]} {now.year}"
+
+        style_right = ParagraphStyle(
+            "right",
+            fontSize=10,
+            alignment=TA_RIGHT,
+            rightIndent=page_width * 0.10
+        )
+
+        elements.append(Paragraph(tanggal_cetak, style_right))
+        elements.append(Spacer(1, 10))
+
+        # === STYLE CENTER ===
+        style_center = ParagraphStyle(
+            "center",
+            fontSize=10,
+            alignment=TA_CENTER,
+            leading=14
+        )
+
+        # === TABEL TANDA TANGAN ===
+        ttd_table_data = [
+            # MENGETAHUI (SPAN KOL 1 & 2)
+            [
+                Paragraph("<b>Mengetahui</b>", style_center),
+                "",
+                ""
+            ],
+
+            # JABATAN
+            [
+                Paragraph("KELSI Prov. Sulawesi Barat", style_center),
+                Paragraph("KATIMKER Kab. Polewali Mandar", style_center),
+                Paragraph("Penyuluh Pertanian", style_center),
+            ],
+
+            ["", "", ""],
+            ["", "", ""],
+
+            # NAMA
+            [
+                Paragraph("<b><u>SAFARUDDIN, SP</u></b>", style_center),
+                Paragraph("<b><u>A. MUKMIN, SP</u></b>", style_center),
+                Paragraph(f"<b><u>{user['nama'].upper()}</u></b>", style_center),
+            ],
+
+            # NIP
+            [
+                Paragraph("NIP. 197504292014021002", style_center),
+                Paragraph("NIP. 197501022007011010", style_center),
+                Paragraph(f"NIP. {user.get('nip','-')}", style_center),
+            ],
+        ]
+
+        ttd_table = Table(
+            ttd_table_data,
+            colWidths=[table_width / 3] * 3
+        )
+
+        ttd_table.setStyle(TableStyle([
+            ('SPAN', (0,0), (1,0)),
+            ('ALIGN', (0,0), (-1,-1), 'CENTER'),
+            ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
+            ('TOPPADDING', (0,0), (-1,-1), 6),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 6),
+        ]))
+
+        elements.append(ttd_table)
+
+        doc.build(elements)
+        buffer.seek(0)
+
+        filename = f"absensi_{user['nama']}_{tahun}_{bulan:02d}.pdf"
+        return send_file(
+            buffer,
+            as_attachment=True,
+            download_name=filename,
+            mimetype="application/pdf"
+        )
+
+    now = datetime.now()
+    return render_template("export_absensi_bulanan.html", now=now)
+
+
+@app.route("/export-csv")
+def export():
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    c.execute("""
+        SELECT u.nama, u.instansi, u.desa, u.kecamatan, u.kabupaten, u.provinsi,
+               a.timestamp, a.foto_path
+        FROM absensi a
+        JOIN users u ON a.user_id = u.id
+    """)
+    rows = c.fetchall()
+    conn.close()
+
+    output = BytesIO()
+    output.write(b"nama,instansi,desa,kecamatan,kabupaten,provinsi,timestamp,foto\n")
+
+    for r in rows:
+        output.write(",".join(map(str, r)).encode() + b"\n")
+
+    output.seek(0)
+    return send_file(output, mimetype="text/csv",
+                     as_attachment=True, download_name="absensi.csv")
+
+if __name__ == "__main__":
+    app.run(host='0.0.0.0',debug=True)

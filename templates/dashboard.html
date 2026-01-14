@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <base href="{{ request.script_root }}/">
+</head>
+
+<body class="bg-gradient-to-br from-blue-100 via-white to-blue-50 min-h-screen flex items-center justify-center p-4">
+
+<!-- TOAST -->
+<div id="toast-container" class="fixed top-5 right-5 z-50 flex flex-col gap-2"></div>
+
+<!-- CONTAINER -->
+<div class="w-full max-w-2xl">
+  <div class="bg-white rounded-3xl shadow-2xl p-8 space-y-8 border border-gray-200 text-center">
+
+    <!-- HEADER -->
+    <div>
+      <h2 class="text-3xl font-extrabold text-blue-700">
+        Halo, {{ nama }} 👋
+      </h2>
+      <p class="text-gray-500 mt-1">
+        Selamat datang di PPL Absensi!
+      </p>
+    </div>
+
+    <!-- MENU -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+
+      {% if role == 'user' %}
+      <!-- USER MENU -->
+      <a href="{{ url_for('absensi') }}"
+         class="group bg-green-500 hover:bg-green-600 text-white p-5 rounded-2xl shadow-lg transition">
+        <div class="text-4xl mb-2">🕘</div>
+        <div class="font-bold text-lg">Absen</div>
+        <div class="text-sm opacity-90">Datang & Pulang</div>
+      </a>
+
+      <a href="{{ url_for('kegiatan') }}"
+         class="group bg-blue-500 hover:bg-blue-600 text-white p-5 rounded-2xl shadow-lg transition">
+        <div class="text-4xl mb-2">📸</div>
+        <div class="font-bold text-lg">Foto Kegiatan</div>
+        <div class="text-sm opacity-90">Laporan harian</div>
+      </a>
+
+      <a href="{{ url_for('export_absensi_bulanan') }}"
+         class="group bg-indigo-100 hover:bg-indigo-200 text-indigo-700 p-4 rounded-xl shadow transition">
+        <div class="text-3xl mb-1">📄</div>
+        <div class="font-semibold text-base">Export Absensi</div>
+        <div class="text-xs opacity-80">Bulanan (PDF)</div>
+      </a>
+      {% endif %}
+
+      {% if role == 'admin' %}
+      <!-- ADMIN MENU -->
+      <a href="{{ url_for('manual_absen') }}"
+         class="group bg-amber-500 hover:bg-amber-600 text-white p-5 rounded-2xl shadow-lg transition">
+        <div class="text-4xl mb-2">✍️</div>
+        <div class="font-bold text-lg">Manual Absen</div>
+        <div class="text-sm opacity-90">Input admin</div>
+      </a>
+
+      <a href="{{ url_for('absensi_log') }}"
+         class="group bg-sky-500 hover:bg-sky-600 text-white p-5 rounded-2xl shadow-lg transition">
+        <div class="text-4xl mb-2">📊</div>
+        <div class="font-bold text-lg">Log Absensi</div>
+        <div class="text-sm opacity-90">Riwayat data</div>
+      </a>
+
+      <a href="{{ url_for('admin_absensi') }}"
+         class="group bg-purple-100 hover:bg-purple-200 text-purple-700 p-4 rounded-xl shadow transition">
+        <div class="text-3xl mb-1">🛠️</div>
+        <div class="font-semibold text-base">Kelola Absensi</div>
+        <div class="text-xs opacity-80">Admin Panel</div>
+      </a>
+      {% endif %}
+
+      <!-- LOGOUT -->
+      <a href="{{ url_for('logout') }}"
+         class="group bg-red-500 hover:bg-red-600 text-white p-5 rounded-2xl shadow-lg transition sm:col-span-2">
+        <div class="text-4xl mb-2">🚪</div>
+        <div class="font-bold text-lg">Logout</div>
+      </a>
+    </div>
+  </div>
+</div>
+
+<script>
+function showToast(msg, success=true){
+    const container = document.getElementById("toast-container");
+    const toast = document.createElement("div");
+    toast.innerText = msg;
+    toast.className = `bg-${success ? 'green' : 'red'}-600 text-white px-4 py-2 rounded-xl shadow-md opacity-0 transform translate-x-24 transition-all`;
+    container.appendChild(toast);
+
+    setTimeout(()=> {
+        toast.classList.remove("translate-x-24");
+        toast.classList.add("opacity-100");
+    }, 50);
+
+    setTimeout(()=>{
+        toast.classList.add("translate-x-24");
+        toast.classList.remove("opacity-100");
+        setTimeout(()=> container.removeChild(toast), 500);
+    }, 4000);
+}
+
+{% if role == 'user' %}
+async function checkToday(){
+    try{
+        const res = await fetch("/check-today");
+        const data = await res.json();
+
+        if(data.absen_datang_expected){
+            showToast("Anda belum absen DATANG hari ini ❌", false);
+        }
+        if(data.absen_pulang_expected){
+            showToast("Anda belum absen PULANG hari ini ❌", false);
+        }
+        if(!data.kegiatan){
+            showToast("Anda belum menambahkan kegiatan hari ini ❌", false);
+        }
+    }catch(err){
+        console.error(err);
+    }
+}
+window.addEventListener("load", checkToday);
+{% endif %}
+</script>
+
+</body>
+</html>

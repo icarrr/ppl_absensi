@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Manual Absensi</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <base href="{{ request.script_root }}/">
+</head>
+<body class="bg-gradient-to-b from-blue-50 to-white min-h-screen flex items-center justify-center p-4">
+
+<div class="w-full max-w-2xl bg-white p-6 rounded-2xl shadow-xl border border-gray-200">
+
+  <h2 class="text-2xl font-bold text-blue-700 mb-4">Manual Absensi</h2>
+
+  <form id="manualForm" method="POST" enctype="multipart/form-data" class="space-y-4">
+
+    <label class="font-medium">Nama</label>
+    <input type="text" name="nama" value="{{ user.nama }}" class="border rounded px-2 py-1 w-full">
+    
+    <label class="font-medium">Instansi</label>
+    <input type="text" name="instansi" value="{{ user.instansi }}" class="border rounded px-2 py-1 w-full">
+    
+    <label class="font-medium">Desa</label>
+    <input type="text" name="desa" value="{{ user.desa }}" class="border rounded px-2 py-1 w-full">
+    
+    <label class="font-medium">Kecamatan</label>
+    <input type="text" name="kecamatan" value="{{ user.kecamatan }}" class="border rounded px-2 py-1 w-full">
+    
+    <label class="font-medium">Kabupaten</label>
+    <input type="text" name="kabupaten" value="{{ user.kabupaten }}" class="border rounded px-2 py-1 w-full">
+    
+    <label class="font-medium">Provinsi</label>
+    <input type="text" name="provinsi" value="{{ user.provinsi }}" class="border rounded px-2 py-1 w-full">
+
+    <label class="font-medium">Tanggal & Jam Absensi</label>
+    <input type="datetime-local" name="timestamp" id="timestampInput" 
+        value="{{ now }}" 
+        class="border rounded px-2 py-1 w-full">
+
+    <!-- Foto -->
+    <label class="font-medium">Foto</label>
+    <input type="file" id="photoInput" name="photo" accept="image/*" class="border rounded px-2 py-1 w-full">
+
+    <!-- Preview Foto -->
+    <div id="previewContainer" class="hidden mt-2">
+      <p class="font-semibold text-gray-600 mb-1">Preview Foto:</p>
+      <img id="photoPreview" class="w-full rounded-xl shadow-md" />
+    </div>
+
+    <!-- OCR hasil -->
+    <div id="ocrContainer" class="hidden mt-2">
+      <p class="font-semibold text-gray-600 mb-1">Hasil OCR (copy-paste manual):</p>
+      <textarea id="ocrResult" rows="4" class="border rounded w-full p-2"></textarea>
+    </div>
+
+    <!-- Lat / Lon input manual -->
+    <label class="font-medium">Lat</label>
+    <input type="text" name="lat" id="latInput" class="border rounded px-2 py-1 w-full" placeholder="Isi manual dari OCR jika perlu">
+    <label class="font-medium">Lon</label>
+    <input type="text" name="lon" id="lonInput" class="border rounded px-2 py-1 w-full" placeholder="Isi manual dari OCR jika perlu">
+
+    <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-3 rounded-xl shadow-md">Submit</button>
+  </form>
+<!-- Tambahkan di body, di bawah form -->
+<div id="toast" class="fixed bottom-6 right-6 bg-green-600 text-white px-4 py-3 rounded-xl shadow-lg opacity-0 transition-opacity duration-300">
+  Berhasil upload absensi!
+</div>
+<div id="toastError" class="fixed bottom-6 right-6 bg-red-600 text-white px-4 py-3 rounded-xl shadow-lg opacity-0 transition-opacity duration-300">
+  Gagal upload absensi!
+</div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@4.0.2/dist/tesseract.min.js"></script>
+<script>
+const manualForm = document.getElementById("manualForm");
+const toast = document.getElementById("toast");
+const toastError = document.getElementById("toastError");
+
+manualForm.onsubmit = async function(e){
+  e.preventDefault(); // cegah default submit
+
+  const formData = new FormData(manualForm);
+
+  try {
+    const res = await fetch("{{ url_for('manual_absen') }}", {
+      method: "POST",
+      body: formData
+    });
+
+    if(res.ok){
+      showToast(toast);
+      manualForm.reset();
+      document.getElementById("previewContainer").classList.add("hidden");
+      document.getElementById("ocrContainer").classList.add("hidden");
+    } else {
+      showToast(toastError);
+    }
+  } catch(err){
+    console.error(err);
+    showToast(toastError);
+  }
+}
+
+function showToast(el){
+  el.classList.remove("opacity-0");
+  setTimeout(()=> el.classList.add("opacity-0"), 3000);
+}
+
+// OCR preview tetap sama
+document.getElementById("photoInput").onchange = function(e){
+  const file = e.target.files[0];
+  if(file){
+    const reader = new FileReader();
+    reader.onload = function(ev){
+      const preview = document.getElementById("photoPreview");
+      preview.src = ev.target.result;
+      document.getElementById("previewContainer").classList.remove("hidden");
+
+      Tesseract.recognize(
+        ev.target.result,
+        'eng',
+        { logger: m => console.log(m) }
+      ).then(({ data: { text } }) => {
+        const ocrBox = document.getElementById("ocrResult");
+        ocrBox.value = text;
+        document.getElementById("ocrContainer").classList.remove("hidden");
+      });
+    }
+    reader.readAsDataURL(file);
+  }
+}
+</script>
+
+</body>
+</html>

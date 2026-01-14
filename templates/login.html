@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <base href="{{ request.script_root }}/">
+</head>
+<body class="flex items-center justify-center min-h-screen bg-gray-100 p-4">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-5 left-1/2 transform -translate-x-1/2 z-50 flex flex-col gap-2 w-[90%] max-w-md"></div>
+
+  <form id="loginForm" method="POST" class="bg-white p-6 rounded-2xl shadow-lg w-full max-w-sm space-y-4">
+    <h2 class="text-2xl font-bold text-center text-blue-700">Login</h2>
+
+    <input name="username" placeholder="Username" class="w-full border p-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" required>
+    <input name="password" type="password" placeholder="Password" class="w-full border p-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" required>
+
+    <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold p-3 rounded-xl transition-all">
+      Login
+    </button>
+  </form>
+
+<script>
+// TOAST MULTI
+function showToast(msg, success=true){
+  const container = document.getElementById("toast-container");
+  const toast = document.createElement("div");
+  toast.innerText = msg;
+  toast.className = `text-white px-4 py-2 rounded-xl shadow-md opacity-0 transform translate-y-12 transition-all ${success ? 'bg-green-600' : 'bg-red-600'}`;
+  container.appendChild(toast);
+
+  setTimeout(()=>{
+    toast.classList.remove("translate-y-12");
+    toast.classList.add("opacity-100");
+  }, 50);
+
+  setTimeout(()=>{
+    toast.classList.add("translate-y-12");
+    toast.classList.remove("opacity-100");
+    setTimeout(()=> container.removeChild(toast), 500);
+  }, 4000);
+}
+
+// Optional: AJAX login dengan toast error (tanpa reload)
+document.getElementById("loginForm").onsubmit = async function(e){
+  e.preventDefault();
+  const form = e.target;
+  const data = new FormData(form);
+
+  try {
+    const res = await fetch("/login", {
+      method: "POST",
+      body: data,
+      credentials: "same-origin"
+    });
+
+    if(res.redirected){
+      window.location.href = res.url;
+    } else if(res.status === 401){
+      showToast("Login gagal ❌", false);
+    } else {
+      showToast("Terjadi error ❌", false);
+    }
+  } catch(err){
+    showToast("Tidak dapat terhubung ke server ❌", false);
+    console.error(err);
+  }
+}
+</script>
+
+</body>
+</html>

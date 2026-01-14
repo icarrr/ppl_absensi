@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <title>Admin – Data Absensi</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <base href="{{ request.script_root }}/">
+</head>
+
+<body class="bg-gray-100 min-h-screen p-6">
+
+<div class="max-w-7xl mx-auto bg-white rounded-2xl shadow-xl p-6 space-y-6">
+
+  <!-- HEADER -->
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div>
+      <h2 class="text-2xl font-bold text-gray-800">📋 Admin – Data Absensi</h2>
+      <p class="text-sm text-gray-500">Kelola & hapus data absensi</p>
+    </div>
+
+    <a href="/dashboard"
+       class="inline-flex items-center gap-2 bg-gray-200 hover:bg-gray-300 text-gray-800 px-4 py-2 rounded-xl transition">
+      ← Dashboard
+    </a>
+  </div>
+
+  <!-- FILTER -->
+  <div class="flex flex-col sm:flex-row gap-4">
+    <input
+      type="text"
+      id="filterNama"
+      placeholder="🔍 Filter berdasarkan nama..."
+      class="w-full sm:w-80 px-4 py-2 border rounded-xl focus:outline-none focus:ring focus:ring-blue-300"
+      onkeyup="filterTable()"
+    >
+  </div>
+
+  <!-- TABLE -->
+  <div class="overflow-x-auto rounded-xl border">
+    <table class="min-w-full text-sm">
+      <thead class="bg-gray-100">
+        <tr class="text-gray-700">
+          <th class="px-4 py-3 text-left">ID</th>
+          <th class="px-4 py-3 text-left">Nama</th>
+          <th class="px-4 py-3 text-left">Waktu</th>
+          <th class="px-4 py-3 text-left">Status</th>
+          <th class="px-4 py-3 text-center">Foto</th>
+          <th class="px-4 py-3 text-center">Aksi</th>
+        </tr>
+      </thead>
+
+      <tbody id="absensiTable" class="divide-y">
+        {% for id, nama, timestamp, foto, watermark in rows %}
+        <tr class="hover:bg-gray-50 transition">
+          <td class="px-4 py-3 font-medium">{{ id }}</td>
+
+          <td class="px-4 py-3 nama-col">
+            {{ nama }}
+          </td>
+
+          <td class="px-4 py-3 text-gray-600">
+            {{ timestamp }}
+          </td>
+
+          <td class="px-4 py-3">
+            {% if "datang" in watermark.lower() %}
+              <span class="px-3 py-1 text-xs rounded-full bg-green-100 text-green-700">Datang</span>
+            {% elif "pulang" in watermark.lower() %}
+              <span class="px-3 py-1 text-xs rounded-full bg-blue-100 text-blue-700">Pulang</span>
+            {% else %}
+              <span class="px-3 py-1 text-xs rounded-full bg-gray-200 text-gray-600">-</span>
+            {% endif %}
+          </td>
+
+          <td class="px-4 py-3 text-center">
+            {% if foto %}
+              <img src="/{{ foto }}"
+                   class="mx-auto w-16 h-16 object-cover rounded-lg shadow">
+            {% else %}
+              -
+            {% endif %}
+          </td>
+
+          <td class="px-4 py-3 text-center">
+            <form method="POST"
+                  action="{{ url_for('delete_absensi', absen_id=id) }}"
+                  onsubmit="return confirm('Yakin hapus absensi ini?');">
+              <button
+                class="bg-red-500 hover:bg-red-600 text-white px-4 py-1.5 rounded-lg text-xs font-semibold transition">
+                🗑️ Hapus
+              </button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+</div>
+
+<!-- FILTER SCRIPT -->
+<script>
+function filterTable() {
+  const input = document.getElementById("filterNama");
+  const filter = input.value.toLowerCase();
+  const rows = document.querySelectorAll("#absensiTable tr");
+
+  rows.forEach(row => {
+    const nama = row.querySelector(".nama-col").innerText.toLowerCase();
+    row.style.display = nama.includes(filter) ? "" : "none";
+  });
+}
+</script>
+
+</body>
+</html>
