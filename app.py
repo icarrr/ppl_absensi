@@ -6,8 +6,8 @@ from datetime import datetime
 from io import BytesIO
 
 import pytesseract
-from flask import (Flask, jsonify, redirect, render_template, request,
-                   send_file, send_from_directory, session, url_for, abort)
+from flask import (Flask, abort, jsonify, redirect, render_template, request,
+                   send_file, send_from_directory, session, url_for)
 from PIL import Image
 from PIL import Image as PILImage
 from PIL import ImageDraw, ImageFont
@@ -196,6 +196,30 @@ def add_watermark(image, text):
         y += h + LINE_SPACING
 
     return image
+
+
+def compress_image_for_pdf(
+    img_path,
+    max_size=(300, 300),
+    quality=50
+):
+    """
+    Resize + compress image for PDF usage.
+    Return BytesIO object.
+    """
+    img = PILImage.open(img_path)
+    img = img.convert("RGB")
+    img.thumbnail(max_size)
+
+    img_buffer = io.BytesIO()
+    img.save(
+        img_buffer,
+        format="JPEG",
+        quality=quality,
+        optimize=True
+    )
+    img_buffer.seek(0)
+    return img_buffer
 
 
 # =====================
@@ -427,10 +451,6 @@ def admin_absensi():
     admin_only()
     if "user" not in session:
         return redirect(url_for("login"))
-
-    # (OPSIONAL) batasi hanya admin
-    # if session["user"]["username"] != "admin":
-    #     return "Unauthorized", 403
 
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
@@ -692,9 +712,15 @@ def export_absensi_bulanan():
             # Foto
             if foto_path and os.path.exists(foto_path):
                 try:
-                    img = RLImage(foto_path, width=50, height=50)
-                except:
+                    compressed_img = compress_image_for_pdf(
+                        foto_path,
+                        max_size=(300, 300),
+                        quality=45
+                    )
+                    img = RLImage(compressed_img, width=50, height=50)
+                except Exception as e:
                     img = Paragraph("Foto Error", styleN)
+
             else:
                 img = Paragraph("-", styleN)
 
@@ -979,4 +1005,4 @@ def export():
                      as_attachment=True, download_name="absensi.csv")
 
 if __name__ == "__main__":
-    app.run(host='0.0.0.0',debug=True)
+    app.run(host='0.0.0.0', port=5151, debug=True)
