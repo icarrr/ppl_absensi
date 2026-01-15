@@ -504,6 +504,62 @@ def delete_absensi(absen_id):
     return redirect(url_for("admin_absensi"))
 
 
+@app.route("/admin/kegiatan")
+def admin_kegiatan():
+    admin_only()
+
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    c.execute("""
+        SELECT
+            k.id,
+            u.nama,
+            k.timestamp,
+            k.foto_path,
+            k.uraian,
+            k.hasil
+        FROM kegiatan k
+        JOIN users u ON k.user_id = u.id
+        ORDER BY k.timestamp DESC
+    """)
+    rows = c.fetchall()
+    conn.close()
+
+    return render_template("admin_kegiatan.html", rows=rows)
+
+
+@app.route("/admin/kegiatan/delete/<int:kegiatan_id>", methods=["POST"])
+def delete_kegiatan(kegiatan_id):
+    admin_only()
+
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+
+    # Ambil foto_path dulu
+    c.execute("SELECT foto_path FROM kegiatan WHERE id=?", (kegiatan_id,))
+    row = c.fetchone()
+
+    if not row:
+        conn.close()
+        return "Data tidak ditemukan", 404
+
+    foto_path = row[0]
+
+    # Hapus dari DB
+    c.execute("DELETE FROM kegiatan WHERE id=?", (kegiatan_id,))
+    conn.commit()
+    conn.close()
+
+    # Hapus file foto jika ada
+    if foto_path and os.path.exists(foto_path):
+        try:
+            os.remove(foto_path)
+        except Exception as e:
+            print("Gagal hapus foto kegiatan:", e)
+
+    return redirect(url_for("admin_kegiatan"))
+
+
 @app.route("/check-today")
 def check_today():
     if "user" not in session:
