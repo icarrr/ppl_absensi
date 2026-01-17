@@ -2,8 +2,11 @@ import io
 import os
 import re
 import sqlite3
+import uuid
+from collections import defaultdict
 from datetime import datetime
 from io import BytesIO
+from zoneinfo import ZoneInfo
 
 import pytesseract
 from flask import (Flask, abort, jsonify, redirect, render_template, request,
@@ -55,6 +58,9 @@ NAMA_BULAN_ID = {
     11: "November",
     12: "Desember",
 }
+
+ts = datetime.now().strftime("%Y%m%d%H%M%S")
+uid = uuid.uuid4().hex[:6]
 
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
@@ -222,6 +228,13 @@ def compress_image_for_pdf(
     return img_buffer
 
 
+def extract_tanggal(ts):
+    return ts.split(" ")[0]
+
+def extract_waktu(ts):
+    return ts.split(" ")[1][:5]
+
+
 # =====================
 # ROUTES
 # =====================
@@ -256,6 +269,9 @@ def get_metadata():
     lat = user.get("lat", "")
     lon = user.get("lon", "")
 
+    now = datetime.now(ZoneInfo("Asia/Makassar"))
+    absen = waktu_absen(now)
+
     return jsonify({
         "nama": user["nama"],
         "instansi": user["instansi"],
@@ -265,6 +281,7 @@ def get_metadata():
         "provinsi": user["provinsi"],
         "lat": lat,
         "lon": lon,
+        "status_absen": absen,
         "index_number": count + 1
     })
 
@@ -344,7 +361,7 @@ def absensi():
 
         user = session["user"]
         file = request.files["photo"]
-        now = datetime.now()
+        now = datetime.now(ZoneInfo("Asia/Makassar"))
 
         index_number = get_index_number(user["id"])
         absen = waktu_absen(now)
@@ -413,16 +430,39 @@ def kegiatan():
         if ts_str:
             timestamp = datetime.strptime(ts_str, "%Y-%m-%dT%H:%M")
         else:
-            timestamp = datetime.now()
+            timestamp = datetime.now(ZoneInfo("Asia/Makassar"))
 
         uraian = request.form.get("uraian_kegiatan", "")
         hasil = request.form.get("hasil_kegiatan", "")
 
+        lat = request.form.get("lat") or "-3.4001S"
+        lon = request.form.get("lon") or "+119.1969E"
+        coords = f"{lat}, {lon}"
+
+        # =====================
+        # TAMBAHKAN WATERMARK
+        # =====================
+        watermark = f"""{timestamp.strftime('%d %b %Y %H:%M:%S')}
+{coords}
+273° W
+{user['desa']}
+Kecamatan {user['kecamatan']}
+Kabupaten {user['kabupaten']}
+{user['provinsi']}
+Altitude:75.1msnm
+Speed:1.8km/h
+Uraian: {uraian or '-'}
+{user['instansi']}
+{user['nama']}"""
+
+        image = PILImage.open(file.stream).convert("RGBA")
+        image = image.resize((972, 1296), PILImage.LANCZOS)
+        image = add_watermark(image, watermark)
+
         # Simpan foto
         filename = f"{timestamp.strftime('%Y%m%d%H%M%S')}_kegiatan.jpg"
         path = os.path.join(UPLOAD_DIR, filename)
-        image = PILImage.open(file.stream).convert("RGB")
-        image.save(path, quality=90)
+        image.convert("RGB").save(path, quality=90)
 
         # Simpan ke DB
         conn = sqlite3.connect(DB_PATH)
@@ -439,6 +479,7 @@ def kegiatan():
     # Default timestamp sekarang untuk input datetime-local
     now = datetime.now().strftime("%Y-%m-%dT%H:%M")
     return render_template("kegiatan.html", now=now)
+
 
 
 def admin_only():
@@ -610,6 +651,8 @@ def check_today():
 
 @app.route("/absensi-log")
 def absensi_log():
+    admin_only()
+
     if "user" not in session:
         return redirect(url_for("login"))
 
@@ -618,9 +661,8 @@ def absensi_log():
     c.execute("""
         SELECT timestamp, foto_path, watermark_text
         FROM absensi
-        WHERE user_id=?
         ORDER BY timestamp DESC
-    """, (session["user"]["id"],))
+    """)
     rows = c.fetchall()
     conn.close()
 
@@ -706,6 +748,20 @@ def export_absensi_bulanan():
         return redirect(url_for("login"))
 
     user = session["user"]
+    styles = getSampleStyleSheet()
+    styleN = styles["Normal"]
+    styleB = styles["Heading4"]
+    styleB.fontSize = 10
+    styleN.fontSize = 9
+
+    def make_pdf_image(img_bytes):
+        if not img_bytes:
+            return Paragraph("-", styleN)
+        return RLImage(
+            io.BytesIO(img_bytes),
+            width=50,
+            height=50
+        )
 
     if request.method == "POST":
         bulan = int(request.form.get("bulan"))
@@ -715,88 +771,112 @@ def export_absensi_bulanan():
         c = conn.cursor()
 
         c.execute("""
-            SELECT 
-                a.timestamp,
-                a.foto_path,
-                a.watermark_text,
-                k.uraian,
-                k.hasil
-            FROM absensi a
-            LEFT JOIN kegiatan k
-              ON DATE(a.timestamp) = DATE(k.timestamp)
-             AND k.user_id = a.user_id
-            WHERE a.user_id = ?
-              AND strftime('%m', a.timestamp) = ?
-              AND strftime('%Y', a.timestamp) = ?
-            ORDER BY a.timestamp ASC
+            SELECT
+                DATE(timestamp) AS tanggal,
+                timestamp,
+                foto_path,
+                watermark_text
+            FROM absensi
+            WHERE user_id = ?
+            AND strftime('%m', timestamp) = ?
+            AND strftime('%Y', timestamp) = ?
+            ORDER BY timestamp ASC
         """, (user["id"], f"{bulan:02d}", str(tahun)))
 
-        rows = c.fetchall()
+        absensi_rows = c.fetchall()
+
+        c.execute("""
+            SELECT
+                DATE(timestamp) AS tanggal,
+                timestamp,
+                foto_path,
+                uraian,
+                hasil
+            FROM kegiatan
+            WHERE user_id = ?
+            AND strftime('%m', timestamp) = ?
+            AND strftime('%Y', timestamp) = ?
+            ORDER BY timestamp ASC
+        """, (user["id"], f"{bulan:02d}", str(tahun)))
+
+        kegiatan_rows = c.fetchall()
+
         conn.close()
 
-        if not rows:
+        if not absensi_rows and not kegiatan_rows:
             return "Belum ada data absensi untuk bulan ini", 400
-
-        # ==========================
-        # HELPER FUNCTIONS
-        # ==========================
-        def extract_tanggal(ts):
-            return ts.split(" ")[0]
-
-        def extract_waktu(ts):
-            return ts.split(" ")[1][:5]
 
         # ==========================
         # GROUP DATA PER HARI
         # ==========================
-        from collections import defaultdict
-
         data_harian = defaultdict(lambda: {
-            "datang": {},
-            "pulang": {},
-            "uraian": "-",
-            "hasil": "-"
+            "absen": {
+                "datang": {"waktu": "-", "koordinat": "-", "foto": None},
+                "pulang": {"waktu": "-", "koordinat": "-", "foto": None},
+            },
+            "kegiatan": []
         })
 
-        for timestamp, foto_path, watermark_text, uraian, hasil in rows:
+        # =====================
+        # PROSES ABSENSI
+        # =====================
+        for tanggal, timestamp, foto_path, watermark_text in absensi_rows:
             tanggal = extract_tanggal(timestamp)
             waktu = extract_waktu(timestamp)
+            hari = data_harian[tanggal]
+
+            foto_bytes = None
+            if foto_path and os.path.exists(foto_path):
+                try:
+                    foto_bytes = compress_image_for_pdf(
+                        foto_path,
+                        max_size=(300, 300),
+                        quality=45
+                    ).getvalue()
+                except Exception:
+                    foto_bytes = None
+
             status = extract_status_absen(watermark_text)
             koordinat = extract_koordinat(watermark_text)
             if koordinat != "-":
                 koordinat = koordinat.replace(",", ",\n")
-            # Foto
+
+            if "datang" in status:
+                hari["absen"]["datang"] = {
+                    "waktu": waktu,
+                    "koordinat": koordinat,
+                    "foto": foto_bytes
+                }
+            elif "pulang" in status:
+                hari["absen"]["pulang"] = {
+                    "waktu": waktu,
+                    "koordinat": koordinat,
+                    "foto": foto_bytes
+                }
+
+        # =====================
+        # PROSES KEGIATAN
+        # =====================
+        for tanggal, timestamp, foto_path, uraian, hasil in kegiatan_rows:
+            tanggal = extract_tanggal(timestamp)
+            hari = data_harian[tanggal]
+
+            foto_bytes = None
             if foto_path and os.path.exists(foto_path):
                 try:
-                    compressed_img = compress_image_for_pdf(
+                    foto_bytes = compress_image_for_pdf(
                         foto_path,
                         max_size=(300, 300),
                         quality=45
-                    )
-                    img = RLImage(compressed_img, width=50, height=50)
-                except Exception as e:
-                    img = Paragraph("Foto Error", styleN)
+                    ).getvalue()
+                except Exception:
+                    foto_bytes = None
 
-            else:
-                img = Paragraph("-", styleN)
-
-            if "datang" in status:
-                data_harian[tanggal]["datang"] = {
-                    "waktu": waktu,
-                    "koordinat": koordinat,
-                    "foto": img
-                }
-                if uraian:
-                    data_harian[tanggal]["uraian"] = uraian
-
-            elif "pulang" in status:
-                data_harian[tanggal]["pulang"] = {
-                    "waktu": waktu,
-                    "koordinat": koordinat,
-                    "foto": img
-                }
-                if hasil:
-                    data_harian[tanggal]["hasil"] = hasil
+            hari["kegiatan"].append({
+                "uraian": uraian or "-",
+                "hasil": hasil or "-",
+                "foto": foto_bytes
+            })
 
         # ==========================
         # PDF SETUP
@@ -816,12 +896,6 @@ def export_absensi_bulanan():
             topMargin=20,
             bottomMargin=20
         )
-
-        styles = getSampleStyleSheet()
-        styleN = styles["Normal"]
-        styleB = styles["Heading4"]
-        styleB.fontSize = 10
-        styleN.fontSize = 9
 
         elements = []
 
@@ -897,26 +971,59 @@ def export_absensi_bulanan():
         # ==========================
         # TABLE ROWS
         # ==========================
-        for i, (tanggal, data) in enumerate(sorted(data_harian.items()), start=1):
+        row_no = 1
 
-            datang = data["datang"]
-            pulang = data["pulang"]
+        row_styles = []
+        row_start_index = len(table_data)
+
+        for tanggal, data in sorted(data_harian.items()):
+
+            absen = data["absen"]
+            kegiatan = data["kegiatan"]
+
+            # === BARIS ABSENSI (SELALU 1) ===
+            start_row = row_start_index
 
             table_data.append([
-                Paragraph(str(i), styleN),
+                Paragraph(str(row_no), styleN),
                 Paragraph(tanggal, styleN),
                 Paragraph(user["nama"], styleN),
 
-                Paragraph(datang.get("waktu", "-"), styleN),
-                Paragraph(datang.get("koordinat", "-"), styleN),
-                Paragraph(data["uraian"], styleN),
-                datang.get("foto", Paragraph("-", styleN)),
+                Paragraph(absen["datang"]["waktu"], styleN),
+                Paragraph(absen["datang"]["koordinat"], styleN),
+                Paragraph("-", styleN),
+                make_pdf_image(absen["datang"]["foto"]),
 
-                Paragraph(pulang.get("waktu", "-"), styleN),
-                Paragraph(pulang.get("koordinat", "-"), styleN),
-                Paragraph(data["hasil"], styleN),
-                pulang.get("foto", Paragraph("-", styleN)),
+                Paragraph(absen["pulang"]["waktu"], styleN),
+                Paragraph(absen["pulang"]["koordinat"], styleN),
+                Paragraph("-", styleN),
+                make_pdf_image(absen["pulang"]["foto"]),
             ])
+
+            row_start_index += 1
+
+            # === BARIS KEGIATAN ===
+            for keg in kegiatan:
+                table_data.append([
+                    "", "", "",
+                    "-", "-", Paragraph(keg["uraian"], styleN),
+                    make_pdf_image(keg["foto"]),
+
+                    "-", "-", Paragraph(keg["hasil"], styleN),
+                    make_pdf_image(keg["foto"]),
+                ])
+                row_start_index += 1
+
+            # === SPAN JIKA ADA KEGIATAN ===
+            if kegiatan:
+                end_row = row_start_index - 1
+                row_styles.extend([
+                    ('SPAN', (0, start_row), (0, end_row)),
+                    ('SPAN', (1, start_row), (1, end_row)),
+                    ('SPAN', (2, start_row), (2, end_row)),
+                ])
+
+            row_no += 1
 
         t = Table(table_data, colWidths=col_widths, repeatRows=2)
         t.setStyle(TableStyle([
@@ -925,17 +1032,14 @@ def export_absensi_bulanan():
             ('ALIGN', (0,0), (-1,-1), 'CENTER'),
             ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
 
-            # BACKGROUND HEADER
             ('BACKGROUND', (0,0), (-1,1), colors.lightgrey),
 
-            # === MERGE HEADER ===
-            ('SPAN', (0,0), (0,1)),   # No
-            ('SPAN', (1,0), (1,1)),   # Tanggal
-            ('SPAN', (2,0), (2,1)),   # Nama
-
-            ('SPAN', (3,0), (6,0)),   # Absen Datang
-            ('SPAN', (7,0), (10,0)),  # Absen Pulang
-        ]))
+            ('SPAN', (0,0), (0,1)),
+            ('SPAN', (1,0), (1,1)),
+            ('SPAN', (2,0), (2,1)),
+            ('SPAN', (3,0), (6,0)),
+            ('SPAN', (7,0), (10,0)),
+        ] + row_styles))
 
         elements.append(t)
 
@@ -1025,7 +1129,7 @@ def export_absensi_bulanan():
         doc.build(elements)
         buffer.seek(0)
 
-        filename = f"absensi_{user['nama']}_{tahun}_{bulan:02d}.pdf"
+        filename = f"absensi_{user['nama']}_{tahun}_{bulan:02d}_{ts}_{uid}.pdf"
         return send_file(
             buffer,
             as_attachment=True,

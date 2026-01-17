@@ -61,6 +61,15 @@
             <input type="text" id="lonInput" placeholder="Lon" class="border rounded px-2 py-1 w-1/2">
           </div>
         </div>
+        <div class="grid grid-cols-2 gap-2 items-center">
+          <label class="font-medium">Jenis Absen</label>
+          <input
+            type="text"
+            id="status_absen"
+            readonly
+            class="border rounded px-2 py-1 w-full bg-gray-200 text-gray-700 font-semibold cursor-not-allowed"
+          >
+        </div>
       </div>
 
       <!-- FORM ABSENSI -->
@@ -141,6 +150,7 @@ document.getElementById("getMeta").onclick = async () => {
     document.getElementById("kabupaten").value = d.kabupaten;
     document.getElementById("provinsi").value = d.provinsi;
     document.getElementById("index_number").innerText = d.index_number;
+    document.getElementById("status_absen").value = d.status_absen;
 
     let lat = d.lat || "-3.4001S";
     let lon = d.lon || "+119.1969E";

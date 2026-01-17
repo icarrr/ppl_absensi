@@ -61,6 +61,14 @@
     <input type="text" name="lon" id="lonInput" class="border rounded px-2 py-1 w-full" placeholder="Isi manual dari OCR jika perlu">
 
     <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-3 rounded-xl shadow-md">Submit</button>
+
+    <!-- Upload Progress -->
+    <div id="uploadProgress" class="hidden mt-4">
+      <p class="text-sm text-gray-600 mb-1">Mengirim foto...</p>
+      <div class="w-full bg-gray-200 rounded-full h-3">
+        <div id="progressBar" class="bg-blue-600 h-3 rounded-full transition-all" style="width:0%"></div>
+      </div>
+    </div>
   </form>
 <!-- Tambahkan di body, di bawah form -->
 <div id="toast" class="fixed bottom-6 right-6 bg-green-600 text-white px-4 py-3 rounded-xl shadow-lg opacity-0 transition-opacity duration-300">
@@ -77,19 +85,39 @@
 const manualForm = document.getElementById("manualForm");
 const toast = document.getElementById("toast");
 const toastError = document.getElementById("toastError");
+const progressBox = document.getElementById("uploadProgress");
+const progressBar = document.getElementById("progressBar");
 
-manualForm.onsubmit = async function(e){
-  e.preventDefault(); // cegah default submit
+manualForm.onsubmit = function(e){
+  e.preventDefault();
 
   const formData = new FormData(manualForm);
+  const xhr = new XMLHttpRequest();
 
-  try {
-    const res = await fetch("{{ url_for('manual_absen') }}", {
-      method: "POST",
-      body: formData
-    });
+  progressBox.classList.remove("hidden");
+  progressBar.style.width = "0%";
 
-    if(res.ok){
+  // Disable tombol submit
+  const submitBtn = manualForm.querySelector("button[type='submit']");
+  submitBtn.disabled = true;
+  submitBtn.classList.add("opacity-60");
+
+  xhr.open("POST", "{{ url_for('manual_absen') }}", true);
+
+  // Progress upload (INI YANG PENTING UNTUK HP)
+  xhr.upload.onprogress = function(e){
+    if(e.lengthComputable){
+      const percent = Math.round((e.loaded / e.total) * 100);
+      progressBar.style.width = percent + "%";
+    }
+  };
+
+  xhr.onload = function(){
+    submitBtn.disabled = false;
+    submitBtn.classList.remove("opacity-60");
+    progressBox.classList.add("hidden");
+
+    if(xhr.status === 200){
       showToast(toast);
       manualForm.reset();
       document.getElementById("previewContainer").classList.add("hidden");
@@ -97,39 +125,71 @@ manualForm.onsubmit = async function(e){
     } else {
       showToast(toastError);
     }
-  } catch(err){
-    console.error(err);
+  };
+
+  xhr.onerror = function(){
+    submitBtn.disabled = false;
+    submitBtn.classList.remove("opacity-60");
+    progressBox.classList.add("hidden");
     showToast(toastError);
-  }
-}
+  };
+
+  xhr.send(formData);
+};
 
 function showToast(el){
   el.classList.remove("opacity-0");
   setTimeout(()=> el.classList.add("opacity-0"), 3000);
 }
 
-// OCR preview tetap sama
-document.getElementById("photoInput").onchange = function(e){
+document.getElementById("photoInput").onchange = async function(e){
   const file = e.target.files[0];
-  if(file){
-    const reader = new FileReader();
-    reader.onload = function(ev){
-      const preview = document.getElementById("photoPreview");
-      preview.src = ev.target.result;
-      document.getElementById("previewContainer").classList.remove("hidden");
+  if(!file) return;
 
-      Tesseract.recognize(
-        ev.target.result,
-        'eng',
-        { logger: m => console.log(m) }
-      ).then(({ data: { text } }) => {
-        const ocrBox = document.getElementById("ocrResult");
-        ocrBox.value = text;
+  // Jika < 1MB, langsung lanjut
+  if(file.size < 1024 * 1024){
+    previewAndOCR(file);
+    return;
+  }
+
+  // Kompres via canvas
+  const img = new Image();
+  img.src = URL.createObjectURL(file);
+
+  img.onload = () => {
+    const canvas = document.createElement("canvas");
+    const scale = Math.min(1024 / img.width, 1024 / img.height);
+    canvas.width = img.width * scale;
+    canvas.height = img.height * scale;
+
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+    canvas.toBlob(blob => {
+      const compressedFile = new File([blob], file.name, { type: "image/jpeg" });
+      previewAndOCR(compressedFile);
+
+      // replace file in input
+      const dt = new DataTransfer();
+      dt.items.add(compressedFile);
+      document.getElementById("photoInput").files = dt.files;
+    }, "image/jpeg", 0.7);
+  };
+};
+
+function previewAndOCR(file){
+  const reader = new FileReader();
+  reader.onload = function(ev){
+    document.getElementById("photoPreview").src = ev.target.result;
+    document.getElementById("previewContainer").classList.remove("hidden");
+
+    Tesseract.recognize(ev.target.result, 'eng')
+      .then(({ data: { text } }) => {
+        document.getElementById("ocrResult").value = text;
         document.getElementById("ocrContainer").classList.remove("hidden");
       });
-    }
-    reader.readAsDataURL(file);
-  }
+  };
+  reader.readAsDataURL(file);
 }
 </script>
 
