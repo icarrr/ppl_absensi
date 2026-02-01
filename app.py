@@ -1,5 +1,6 @@
 import io
 import os
+import random
 import re
 import sqlite3
 import uuid
@@ -116,6 +117,25 @@ def waktu_absen(now):
     return "datang"
 
 
+def get_random_default_coord():
+    """
+    Generate koordinat random ±2 meter dari titik default
+    """
+    BASE_LAT = -3.4001
+    BASE_LON = 119.1969
+
+    # ±2 meter (1m ≈ 0.000009 deg)
+    delta = 0.000018
+
+    lat = BASE_LAT + random.uniform(-delta, delta)
+    lon = BASE_LON + random.uniform(-delta, delta)
+
+    lat_s = f"{lat:.6f}S" if lat < 0 else f"{lat:.6f}N"
+    lon_s = f"{lon:.6f}E" if lon > 0 else f"{lon:.6f}W"
+
+    return lat_s, lon_s
+
+
 def get_index_number(user_id):
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
@@ -150,24 +170,27 @@ def extract_koordinat(text):
         if m:
             return f"{m.group(1)}, {m.group(2)}"
 
-        # CASE 2: -3,4001S, +119,1969E
+        # CASE 2: -3,4001S, +119,1969E or -3.4001S, +119.1969E
         m = re.search(
-            r'([+-]?\d+,\d+)\s*([NS])\s*,\s*([+-]?\d+,\d+)\s*([EW])',
+            r'([+-]?\d+(?:[,.]\d+)?)\s*([NS])\s*,\s*([+-]?\d+(?:[,.]\d+)?)\s*([EW])',
             line,
             re.IGNORECASE
         )
         if m:
             lat, ns, lon, ew = m.groups()
 
-            lat = lat.replace(",", ".")
-            lon = lon.replace(",", ".")
+            lat = lat.replace(",", ".").replace("+", "")
+            lon = lon.replace(",", ".").replace("+", "")
+
+            lat_val = float(lat)
+            lon_val = float(lon)
 
             if ns.upper() == "S":
-                lat = f"-{lat}"
+                lat_val = -abs(lat_val)
             if ew.upper() == "W":
-                lon = f"-{lon}"
+                lon_val = -abs(lon_val)
 
-            return f"{lat}, {lon}"
+            return f"{lat_val}, {lon_val}"
 
     return "-"
 
@@ -365,8 +388,11 @@ def absensi():
         kecamatan = request.form.get("kecamatan") or user["kecamatan"]
         kabupaten = request.form.get("kabupaten") or user["kabupaten"]
         provinsi = request.form.get("provinsi") or user["provinsi"]
-        lat = request.form.get("lat") or "-3.4001S"
-        lon = request.form.get("lon") or "+119.1969E"
+        
+        lat = request.form.get("lat")
+        lon = request.form.get("lon")
+        if not lat or not lon:
+            lat, lon = get_random_default_coord()
         coords = f"{lat}, {lon}"
 
         watermark = f"""{now.strftime('%d %b %Y %H:%M:%S')}
@@ -425,8 +451,10 @@ def kegiatan():
         uraian = request.form.get("uraian_kegiatan", "")
         hasil = request.form.get("hasil_kegiatan", "")
 
-        lat = request.form.get("lat") or "-3.4001S"
-        lon = request.form.get("lon") or "+119.1969E"
+        lat = request.form.get("lat")
+        lon = request.form.get("lon")
+        if not lat or not lon:
+            lat, lon = get_random_default_coord()
         coords = f"{lat}, {lon}"
 
         # Watermark
@@ -739,6 +767,7 @@ def export_absensi_bulanan():
     styleB = styles["Heading4"]
     styleB.fontSize = 10
     styleN.fontSize = 9
+    styleN.leading = 12
     
     now = datetime.now(ZoneInfo("Asia/Makassar"))
 
@@ -773,25 +802,9 @@ def export_absensi_bulanan():
 
         absensi_rows = c.fetchall()
 
-        c.execute("""
-            SELECT
-                DATE(timestamp) AS tanggal,
-                timestamp,
-                foto_path,
-                uraian,
-                hasil
-            FROM kegiatan
-            WHERE user_id = ?
-            AND strftime('%m', timestamp) = ?
-            AND strftime('%Y', timestamp) = ?
-            ORDER BY timestamp ASC
-        """, (user["id"], f"{bulan:02d}", str(tahun)))
-
-        kegiatan_rows = c.fetchall()
-
         conn.close()
 
-        if not absensi_rows and not kegiatan_rows:
+        if not absensi_rows:
             return "Belum ada data absensi untuk bulan ini", 400
 
         # ==========================
@@ -801,8 +814,7 @@ def export_absensi_bulanan():
             "absen": {
                 "datang": {"waktu": "-", "koordinat": "-", "foto": None},
                 "pulang": {"waktu": "-", "koordinat": "-", "foto": None},
-            },
-            "kegiatan": []
+            }
         })
 
         # =====================
@@ -843,28 +855,37 @@ def export_absensi_bulanan():
                 }
 
         # =====================
-        # PROSES KEGIATAN
+        # BANGUN URAIAN DAN HASIL
         # =====================
-        for tanggal, timestamp, foto_path, uraian, hasil in kegiatan_rows:
-            tanggal = extract_tanggal(timestamp)
-            hari = data_harian[tanggal]
+        for tanggal, data in data_harian.items():
+            absen = data["absen"]
+            dt = datetime.strptime(tanggal, "%Y-%m-%d")
+            is_kamis = dt.weekday() == 3  # 0=Mon, 3=Thu
 
-            foto_bytes = None
-            if foto_path and os.path.exists(foto_path):
-                try:
-                    foto_bytes = compress_image_for_pdf(
-                        foto_path,
-                        max_size=(300, 300),
-                        quality=45
-                    ).getvalue()
-                except Exception:
-                    foto_bytes = None
+            uraian_base = """• Absen datang<br/>
+            • Apel Pagi<br/>
+            • Diseminasi lap.epuslus LTT<br/>
+            • Diseminasi imformasi pertanian LCS<br/>
+            • Diseminasi informasi penyuluhan pertanian di poktan."""
+            hasil_base = """• Absen Pulang<br/>
+            • Telah melakukan apel pagi<br/>
+            • Telah melakukan pelaporan epusluh LTT<br/>
+            • Telah melakukan pelaporan diseminasi LCS<br/>
+            • Terlaksananya diseminasi informasi penyuluhan pertanian di poktan"""
 
-            hari["kegiatan"].append({
-                "uraian": uraian or "-",
-                "hasil": hasil or "-",
-                "foto": foto_bytes
-            })
+            if is_kamis:
+                uraian_base += f"<br/>• Diskusi rutin di {user.get('instansi','-')}"
+                hasil_base += f"<br/>• Telah mengikuti diskusi rutin di {user.get('instansi','-')}"
+
+            if absen["datang"]["waktu"] != "-":
+                absen["datang"]["uraian"] = uraian_base
+            else:
+                absen["datang"]["uraian"] = "-"
+
+            if absen["pulang"]["waktu"] != "-":
+                absen["pulang"]["hasil"] = hasil_base
+            else:
+                absen["pulang"]["hasil"] = "-"
 
         # ==========================
         # PDF SETUP
@@ -961,55 +982,29 @@ def export_absensi_bulanan():
         # ==========================
         row_no = 1
 
-        row_styles = []
-        row_start_index = len(table_data)
-
         for tanggal, data in sorted(data_harian.items()):
 
             absen = data["absen"]
-            kegiatan = data["kegiatan"]
+            dt = datetime.strptime(tanggal, "%Y-%m-%d")
+            nama_hari = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"][dt.weekday()]
+            tanggal_display = f"{nama_hari}, {tanggal}"
 
-            # === BARIS ABSENSI (SELALU 1) ===
-            start_row = row_start_index
-
+            # === BARIS ABSENSI ===
             table_data.append([
                 Paragraph(str(row_no), styleN),
-                Paragraph(tanggal, styleN),
+                Paragraph(tanggal_display, styleN),
                 Paragraph(user["nama"], styleN),
 
                 Paragraph(absen["datang"]["waktu"], styleN),
                 Paragraph(absen["datang"]["koordinat"], styleN),
-                Paragraph("-", styleN),
+                Paragraph(absen["datang"]["uraian"], styleN),
                 make_pdf_image(absen["datang"]["foto"]),
 
                 Paragraph(absen["pulang"]["waktu"], styleN),
                 Paragraph(absen["pulang"]["koordinat"], styleN),
-                Paragraph("-", styleN),
+                Paragraph(absen["pulang"]["hasil"], styleN),
                 make_pdf_image(absen["pulang"]["foto"]),
             ])
-
-            row_start_index += 1
-
-            # === BARIS KEGIATAN ===
-            for keg in kegiatan:
-                table_data.append([
-                    "", "", "",
-                    "-", "-", Paragraph(keg["uraian"], styleN),
-                    make_pdf_image(keg["foto"]),
-
-                    "-", "-", Paragraph(keg["hasil"], styleN),
-                    make_pdf_image(keg["foto"]),
-                ])
-                row_start_index += 1
-
-            # === SPAN JIKA ADA KEGIATAN ===
-            if kegiatan:
-                end_row = row_start_index - 1
-                row_styles.extend([
-                    ('SPAN', (0, start_row), (0, end_row)),
-                    ('SPAN', (1, start_row), (1, end_row)),
-                    ('SPAN', (2, start_row), (2, end_row)),
-                ])
 
             row_no += 1
 
@@ -1027,7 +1022,7 @@ def export_absensi_bulanan():
             ('SPAN', (2,0), (2,1)),
             ('SPAN', (3,0), (6,0)),
             ('SPAN', (7,0), (10,0)),
-        ] + row_styles))
+        ]))
 
         elements.append(t)
 
@@ -1080,6 +1075,7 @@ def export_absensi_bulanan():
                 Paragraph("Penyuluh Pertanian", style_center),
             ],
 
+            ["", "", ""],
             ["", "", ""],
             ["", "", ""],
 
