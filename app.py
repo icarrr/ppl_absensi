@@ -8,19 +8,15 @@ from datetime import datetime
 from io import BytesIO
 from zoneinfo import ZoneInfo
 
-import pytesseract
 from flask import (Flask, abort, jsonify, redirect, render_template, request,
                    send_file, send_from_directory, session, url_for)
-from PIL import Image
 from PIL import Image as PILImage
 from PIL import ImageDraw, ImageFont
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
-from reportlab.lib.pagesizes import A4, landscape, legal
+from reportlab.lib.enums import TA_CENTER, TA_RIGHT
+from reportlab.lib.pagesizes import landscape, legal
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
-from reportlab.pdfgen import canvas
-from reportlab.platypus import Image
 from reportlab.platypus import Image as RLImage
 from reportlab.platypus import (Paragraph, SimpleDocTemplate, Spacer, Table,
                                 TableStyle)
@@ -37,7 +33,7 @@ def photos(filename):
 # =====================
 DB_PATH = "absensi.db"
 UPLOAD_DIR = "photos"
-FONT_PATH = "/System/Library/Fonts/Supplemental/Arial.ttf"
+FONT_PATH = "/usr/share/fonts/truetype/arial/Arial.ttf"
 FONT_SIZE = 35
 TEXT_COLOR = (255, 255, 255)
 SHADOW_COLOR = (0, 0, 0)
@@ -58,9 +54,6 @@ NAMA_BULAN_ID = {
     11: "November",
     12: "Desember",
 }
-
-ts = datetime.now().strftime("%Y%m%d%H%M%S")
-uid = uuid.uuid4().hex[:6]
 
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
@@ -111,8 +104,6 @@ def init_db():
 
     conn.commit()
     conn.close()
-
-init_db()
 
 # =====================
 # HELPER
@@ -194,7 +185,7 @@ def add_watermark(image, text):
 
     for line, box, h in zip(lines, boxes, heights):
         text_width = box[2] - box[0]
-        x = image.width - text_width - MARGIN  # rata kiri, blok kanan
+        x = image.width - text_width - MARGIN
 
         draw.text((x+2, y+2), line, font=font, fill=SHADOW_COLOR)
         draw.text((x, y), line, font=font, fill=TEXT_COLOR)
@@ -231,6 +222,7 @@ def compress_image_for_pdf(
 def extract_tanggal(ts):
     return ts.split(" ")[0]
 
+
 def extract_waktu(ts):
     return ts.split(" ")[1][:5]
 
@@ -265,7 +257,6 @@ def get_metadata():
     count = c.fetchone()[0]
     conn.close()
 
-    # Jika koordinat tidak ada di session, gunakan default kosong
     lat = user.get("lat", "")
     lon = user.get("lon", "")
 
@@ -340,7 +331,6 @@ def dashboard():
 
     user = session["user"]
 
-    # fallback jika session lama
     role = user.get("role", "user")
 
     return render_template(
@@ -408,8 +398,13 @@ Index number: {index_number}"""
         conn.commit()
         conn.close()
 
-        return redirect(url_for("absensi"))
-
+        # ===== RETURN FILE (BLOB) =====
+        return send_file(
+            path,
+            mimetype="image/jpeg",
+            as_attachment=False,
+            download_name=filename
+        )
     return render_template("absen.html")
 
 
@@ -425,12 +420,7 @@ def kegiatan():
         user = session["user"]
         file = request.files["foto_kegiatan"]
 
-        # Ambil timestamp dari form, default sekarang jika kosong
-        ts_str = request.form.get("timestamp")
-        if ts_str:
-            timestamp = datetime.strptime(ts_str, "%Y-%m-%dT%H:%M")
-        else:
-            timestamp = datetime.now(ZoneInfo("Asia/Makassar"))
+        timestamp = datetime.now(ZoneInfo("Asia/Makassar"))
 
         uraian = request.form.get("uraian_kegiatan", "")
         hasil = request.form.get("hasil_kegiatan", "")
@@ -439,9 +429,7 @@ def kegiatan():
         lon = request.form.get("lon") or "+119.1969E"
         coords = f"{lat}, {lon}"
 
-        # =====================
-        # TAMBAHKAN WATERMARK
-        # =====================
+        # Watermark
         watermark = f"""{timestamp.strftime('%d %b %Y %H:%M:%S')}
 {coords}
 273° W
@@ -474,12 +462,10 @@ Uraian: {uraian or '-'}
         conn.commit()
         conn.close()
 
-        return redirect(url_for("kegiatan"))
+        return send_file(path, mimetype="image/jpeg", as_attachment=False)
 
-    # Default timestamp sekarang untuk input datetime-local
-    now = datetime.now().strftime("%Y-%m-%dT%H:%M")
+    now = datetime.now(ZoneInfo("Asia/Makassar")).strftime("%Y-%m-%dT%H:%M")
     return render_template("kegiatan.html", now=now)
-
 
 
 def admin_only():
@@ -607,8 +593,8 @@ def check_today():
         return jsonify({"error": "unauthorized"}), 401
 
     user_id = session["user"]["id"]
-    today = datetime.now().strftime("%Y-%m-%d")
-    now = datetime.now()
+    today = datetime.now(ZoneInfo("Asia/Makassar")).strftime("%Y-%m-%d")
+    now = datetime.now(ZoneInfo("Asia/Makassar"))
 
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
@@ -688,7 +674,7 @@ def manual_absen():
             # "2026-01-13T21:50" -> datetime
             timestamp = datetime.strptime(ts_str, "%Y-%m-%dT%H:%M")
         else:
-            timestamp = datetime.now()
+            timestamp = datetime.now(ZoneInfo("Asia/Makassar"))
             
         absen = waktu_absen(timestamp)
 
@@ -738,7 +724,7 @@ Index number: {index_number}"""
 
     # GET request
     # Default timestamp sekarang untuk input datetime-local
-    now = datetime.now().strftime("%Y-%m-%dT%H:%M")
+    now = datetime.now(ZoneInfo("Asia/Makassar")).strftime("%Y-%m-%dT%H:%M")
     return render_template("manual_absen.html", user=user, now=now)
 
 
@@ -753,6 +739,8 @@ def export_absensi_bulanan():
     styleB = styles["Heading4"]
     styleB.fontSize = 10
     styleN.fontSize = 9
+    
+    now = datetime.now(ZoneInfo("Asia/Makassar"))
 
     def make_pdf_image(img_bytes):
         if not img_bytes:
@@ -1056,7 +1044,6 @@ def export_absensi_bulanan():
             "October": "Oktober", "November": "November", "December": "Desember"
         }
 
-        now = datetime.now()
         tanggal_cetak = f"{user['kecamatan'].upper()}, {now.day} {bulan_id[now.strftime('%B')]} {now.year}"
 
         style_right = ParagraphStyle(
@@ -1129,6 +1116,8 @@ def export_absensi_bulanan():
         doc.build(elements)
         buffer.seek(0)
 
+        uid = uuid.uuid4().hex[:12]
+        ts = datetime.now(ZoneInfo("Asia/Makassar")).strftime("%Y%m%d%H%M%S")
         filename = f"absensi_{user['nama']}_{tahun}_{bulan:02d}_{ts}_{uid}.pdf"
         return send_file(
             buffer,
@@ -1137,7 +1126,6 @@ def export_absensi_bulanan():
             mimetype="application/pdf"
         )
 
-    now = datetime.now()
     return render_template("export_absensi_bulanan.html", now=now)
 
 
@@ -1164,5 +1152,7 @@ def export():
     return send_file(output, mimetype="text/csv",
                      as_attachment=True, download_name="absensi.csv")
 
+
 if __name__ == "__main__":
+    init_db()
     app.run(host='0.0.0.0', port=5151, debug=True)

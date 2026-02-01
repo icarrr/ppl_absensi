@@ -9,143 +9,187 @@
 </head>
 <body class="bg-gradient-to-b from-blue-50 to-white min-h-screen flex items-center justify-center p-4">
 
-  <!-- TOAST MULTI -->
-  <div id="toast-container" class="fixed bottom-5 left-1/2 transform -translate-x-1/2 z-50 flex flex-col gap-2 w-[90%] max-w-md"></div>
+<!-- TOAST MULTI -->
+<div id="toast-container" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-[90%] max-w-md"></div>
 
-  <!-- CONTAINER -->
-  <div class="w-full max-w-md sm:max-w-lg md:max-w-xl lg:max-w-2xl">
-    <div class="bg-white shadow-xl rounded-2xl p-6 space-y-5 border border-gray-200">
-      
-      <!-- HEADER -->
-      <div class="flex justify-between items-center">
-        <h2 class="text-2xl sm:text-3xl font-bold text-blue-700">Kegiatan</h2>
-        <a href="/logout" class="text-red-500 hover:text-red-700 font-semibold">Logout</a>
-      </div>
+<div class="w-full max-w-md sm:max-w-lg md:max-w-xl lg:max-w-2xl">
+  <div class="bg-white shadow-xl rounded-2xl p-6 space-y-5 border border-gray-200">
 
-      <!-- FORM -->
-      <form id="kegiatanForm" class="space-y-4" method="POST" enctype="multipart/form-data">
-        <!-- Tanggal & Jam Kegiatan -->
-        <label class="block font-semibold text-gray-700">Tanggal & Jam Kegiatan</label>
-        <input type="datetime-local" name="timestamp" id="timestampInput"
-              value="{{ now }}" 
-              class="w-full border border-gray-300 rounded-xl p-2 hover:border-blue-400 transition">
-
-        <!-- Foto Kegiatan -->
-        <label class="block font-semibold text-gray-700">Foto Kegiatan</label>
-        <input type="file" name="foto_kegiatan" id="fotoKegiatanInput" accept="image/*" capture="environment" required
-               class="w-full border border-gray-300 rounded-xl p-2 hover:border-blue-400 transition">
-
-        <!-- Preview Foto -->
-        <div id="previewKegiatanContainer" class="hidden bg-gray-100 p-3 rounded-xl border border-gray-200 shadow-sm">
-          <p class="font-semibold text-gray-600 mb-2">Preview Foto Kegiatan:</p>
-          <img id="fotoKegiatanPreview" class="w-full rounded-xl shadow-md" />
-        </div>
-
-        <!-- Uraian Kegiatan -->
-        <label class="block font-semibold text-gray-700">Uraian Kegiatan</label>
-        <textarea name="uraian_kegiatan" id="uraianKegiatan" rows="3"
-                  class="w-full border border-gray-300 rounded-xl p-2 hover:border-blue-400 transition"></textarea>
-
-        <!-- Hasil Kegiatan -->
-        <label class="block font-semibold text-gray-700">Hasil Kegiatan</label>
-        <textarea name="hasil_kegiatan" id="hasilKegiatan" rows="3"
-                  class="w-full border border-gray-300 rounded-xl p-2 hover:border-blue-400 transition"></textarea>
-
-        <!-- Progress Bar -->
-        <div id="progressKegiatanContainer" class="hidden w-full bg-gray-200 rounded-full h-4 overflow-hidden">
-          <div id="progressKegiatanBar" class="bg-green-500 h-4 rounded-full w-0 transition-all"></div>
-        </div>
-
-        <!-- Buttons -->
-        <button type="submit" class="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-xl shadow-md transition-all">
-          Submit Kegiatan
-        </button>
-        <a href="{{ url_for('dashboard') }}" 
-          class="block w-full sm:w-auto text-center bg-gray-200 hover:bg-gray-300 text-gray-800 font-semibold py-3 rounded-xl mt-3 transition-all">
-          Kembali ke Home
-        </a>
-      </form>
+    <!-- HEADER -->
+    <div class="flex justify-between items-center">
+      <h2 class="text-2xl sm:text-3xl font-bold text-blue-700">📌 Kegiatan Lapangan</h2>
+      <a href="/logout" class="text-red-500 hover:text-red-700 font-semibold">Logout</a>
     </div>
+
+    <!-- STEP INDICATOR -->
+    <div class="grid grid-cols-3 gap-2 text-center text-xs font-semibold">
+      <div id="step1" class="p-2 rounded-xl bg-blue-100 text-blue-700">1. Data</div>
+      <div id="step2" class="p-2 rounded-xl bg-gray-100 text-gray-500">2. Foto</div>
+      <div id="step3" class="p-2 rounded-xl bg-gray-100 text-gray-500">3. Kirim</div>
+    </div>
+
+    <!-- GUIDE -->
+    <div class="bg-blue-50 border border-blue-200 rounded-xl p-4 text-sm text-blue-800">
+      <b>Panduan Singkat</b>
+      <ol class="list-decimal list-inside">
+        <li>Isi tanggal & jam kegiatan</li>
+        <li>Ambil foto kegiatan (otomatis dikompres)</li>
+        <li>Isi uraian & hasil kegiatan lalu kirim</li>
+      </ol>
+    </div>
+
+    <!-- STEP 1: METADATA -->
+    <button id="getMeta" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow-lg">
+      📍 Ambil Data Kegiatan
+    </button>
+
+    <div id="metaBox" class="hidden bg-gray-50 p-4 rounded-2xl border space-y-4">
+      <input type="datetime-local" id="timestampInput" value="{{ now }}" class="w-full border rounded-xl p-2">
+      <input id="uraianKegiatan" placeholder="Uraian Kegiatan" class="w-full border rounded-xl p-2">
+      <input id="hasilKegiatan" placeholder="Hasil Kegiatan" class="w-full border rounded-xl p-2">
+    </div>
+
+    <!-- STEP 2: FOTO -->
+    <label class="font-bold">📷 Ambil Foto Kegiatan</label>
+    <input type="file" id="fotoKegiatanInput" accept="image/*" capture="environment" disabled
+           class="w-full border-2 border-dashed rounded-xl p-4 bg-gray-100 cursor-not-allowed">
+
+    <div id="previewKegiatanContainer" class="hidden bg-gray-100 p-3 rounded-xl border shadow-sm">
+      <p class="font-semibold text-gray-600 mb-2">Preview Foto:</p>
+      <img id="fotoKegiatanPreview" class="w-full rounded-xl shadow-md" />
+    </div>
+
+    <!-- PROGRESS BAR -->
+    <div id="progressKegiatanContainer" class="hidden w-full bg-gray-200 rounded-full h-4 overflow-hidden">
+      <div id="progressKegiatanBar" class="bg-green-500 h-4 rounded-full w-0 transition-all"></div>
+    </div>
+
+    <!-- SUBMIT BUTTON -->
+    <button id="submitBtn" disabled
+            class="w-full bg-green-600 text-white py-3 rounded-xl font-bold opacity-50 cursor-not-allowed">
+      🚀 Kirim Kegiatan
+    </button>
+
+    <!-- RESULT -->
+    <div id="resultContainer" class="hidden bg-green-50 p-4 rounded-2xl border border-green-300 space-y-3 text-center">
+      <b class="text-green-700">✅ Kegiatan Berhasil</b>
+      <img id="resultPhoto" class="rounded-xl shadow-lg w-full">
+      <a id="downloadBtn" download="kegiatan.jpg" class="block bg-blue-600 text-white py-2 rounded-xl font-semibold">
+        ⬇ Download Foto
+      </a>
+    </div>
+
   </div>
+</div>
 
 <script>
-// TOAST MULTI
+let compressedKegiatanBlob = null;
+
+/* TOAST */
 function showToast(msg, success=true){
-  const container = document.getElementById("toast-container");
-  const toast = document.createElement("div");
-  toast.innerText = msg;
-  toast.className = `text-white px-4 py-2 rounded-xl shadow-md opacity-0 transform translate-y-12 transition-all ${success ? 'bg-green-600' : 'bg-red-600'}`;
-  container.appendChild(toast);
-
-  // Animate in
-  setTimeout(()=>{
-    toast.classList.remove("translate-y-12");
-    toast.classList.add("opacity-100");
-  }, 50);
-
-  // Animate out after 4s
-  setTimeout(()=>{
-    toast.classList.add("translate-y-12");
-    toast.classList.remove("opacity-100");
-    setTimeout(()=> container.removeChild(toast), 500);
-  }, 4000);
+  const c = document.getElementById("toast-container");
+  const t = document.createElement("div");
+  t.innerText = msg;
+  t.className = `px-4 py-2 rounded-xl shadow text-white
+    ${success ? 'bg-green-600' : 'bg-red-600'}`;
+  c.appendChild(t);
+  setTimeout(()=>t.remove(),4000);
 }
 
-// Preview Foto Kegiatan
-document.getElementById("fotoKegiatanInput").onchange = function(e){
+/* STEP 1: ENABLE FORM */
+getMeta.onclick = () => {
+  metaBox.classList.remove("hidden");
+  fotoKegiatanInput.disabled = false;
+  fotoKegiatanInput.classList.remove("bg-gray-100","cursor-not-allowed");
+  step2.classList.replace("bg-gray-100","bg-blue-100");
+  showToast("Data kegiatan siap diisi ✅");
+}
+
+/* STEP 2: COMPRESS & PREVIEW FOTO */
+fotoKegiatanInput.onchange = e => {
   const file = e.target.files[0];
-  if(file){
-    const reader = new FileReader();
-    reader.onload = function(ev){
-      const preview = document.getElementById("fotoKegiatanPreview");
-      preview.src = ev.target.result;
-      document.getElementById("previewKegiatanContainer").classList.remove("hidden");
-    }
-    reader.readAsDataURL(file);
+  if(!file) return;
+
+  const img = new Image();
+  img.src = URL.createObjectURL(file);
+
+  img.onload = () => {
+    const max = 1280;
+    let w = img.width, h = img.height;
+    if (w > h && w > max) { h *= max / w; w = max; }
+    if (h > w && h > max) { w *= max / h; h = max; }
+
+    const canvas = document.createElement("canvas");
+    canvas.width = w; canvas.height = h;
+    canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+
+    canvas.toBlob(blob => {
+      compressedKegiatanBlob = blob;
+      fotoKegiatanPreview.src = URL.createObjectURL(blob);
+      previewKegiatanContainer.classList.remove("hidden");
+      submitBtn.disabled = false;
+      submitBtn.classList.remove("opacity-50","cursor-not-allowed");
+      step3.classList.replace("bg-gray-100","bg-blue-100");
+      showToast("Foto siap dikirim ✅");
+    }, "image/jpeg", 0.75);
   }
 }
 
-// Submit Form Kegiatan dengan progress
-document.getElementById("kegiatanForm").onsubmit = function(e){
+/* STEP 3: SUBMIT VIA AJAX */
+submitBtn.onclick = e => {
   e.preventDefault();
-  const form = e.target;
-  const data = new FormData(form);
+  if(!compressedKegiatanBlob) return;
+
+  submitBtn.disabled = true;
+  submitBtn.classList.add("opacity-50","cursor-not-allowed");
+  showToast("Mengirim kegiatan...", true);
+
+  const fd = new FormData();
+  fd.append("timestamp", timestampInput.value);
+  fd.append("uraian_kegiatan", uraianKegiatan.value);
+  fd.append("hasil_kegiatan", hasilKegiatan.value);
+  fd.append("foto_kegiatan", compressedKegiatanBlob, "kegiatan.jpg");
 
   const xhr = new XMLHttpRequest();
-  xhr.open("POST", "/kegiatan", true);
+  xhr.open("POST", "/kegiatan");
+  xhr.responseType = "blob";
 
-  const progressContainer = document.getElementById("progressKegiatanContainer");
-  const progressBar = document.getElementById("progressKegiatanBar");
-  progressContainer.classList.remove("hidden");
-  progressBar.style.width = "0%";
+  progressKegiatanContainer.classList.remove("hidden");
+  progressKegiatanBar.style.width = "0%";
 
-  xhr.upload.onprogress = function(evt){
-    if(evt.lengthComputable){
-      const percent = Math.round(evt.loaded / evt.total * 100);
-      progressBar.style.width = percent + "%";
+  xhr.upload.onprogress = e => {
+    if(e.lengthComputable){
+      progressKegiatanBar.style.width = Math.round(e.loaded / e.total*100) + "%";
     }
-  }
+  };
 
-  xhr.onload = function(){
-    if(xhr.status == 200 || xhr.status == 302){
-      showToast("Kegiatan berhasil dikirim ✅", true);
-      form.reset();
-      document.getElementById("previewKegiatanContainer").classList.add("hidden");
-      progressBar.style.width = "0%";
+  xhr.onload = () => {
+    progressKegiatanBar.style.width = "0%";
+    progressKegiatanContainer.classList.add("hidden");
+
+    if(xhr.status === 200){
+      const url = URL.createObjectURL(xhr.response);
+      resultPhoto.src = url;
+      downloadBtn.href = url;
+      resultContainer.classList.remove("hidden");
+      showToast("Kegiatan berhasil ✅");
     } else {
       showToast("Gagal mengirim kegiatan ❌", false);
-      progressBar.style.width = "0%";
+      submitBtn.disabled = false;
+      submitBtn.classList.remove("opacity-50","cursor-not-allowed");
     }
-  }
+  };
 
-  xhr.onerror = function(){
-    showToast("Terjadi error saat upload ❌", false);
-    progressBar.style.width = "0%";
-  }
+  xhr.onerror = () => {
+    showToast("Koneksi bermasalah ❌", false);
+    submitBtn.disabled = false;
+    submitBtn.classList.remove("opacity-50","cursor-not-allowed");
+    progressKegiatanContainer.classList.add("hidden");
+    progressKegiatanBar.style.width = "0%";
+  };
 
-  xhr.send(data);
+  xhr.send(fd);
 }
 </script>
-
 </body>
 </html>
