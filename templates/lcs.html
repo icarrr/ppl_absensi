@@ -13,47 +13,35 @@
     <div class="bg-white rounded-3xl shadow-2xl p-8">
       <div class="flex justify-between items-center mb-6">
         <h2 class="text-2xl font-bold text-blue-700">Upload LCS</h2>
-        <a href="{{ url_for('dashboard') }}" class="text-blue-600 hover:underline">← Kembali</a>
+        <div class="flex gap-2">
+          <button onclick="importPending()" class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg text-sm">
+            Import API
+          </button>
+          <button onclick="showImportModal()" class="bg-orange-600 hover:bg-orange-700 text-white px-4 py-2 rounded-lg text-sm">
+            Import JSON
+          </button>
+          <a href="{{ url_for('dashboard') }}" class="text-blue-600 hover:underline">← Kembali</a>
+        </div>
       </div>
 
-      {% if available_lcs %}
-      <div class="mb-6 p-4 bg-yellow-50 border border-yellow-200 rounded-xl">
-        <h3 class="font-bold text-yellow-800 mb-2">Konten LCS yang perlu diupload:</h3>
-        <ul class="space-y-2">
-          {% for lcs in available_lcs %}
-          {% set is_submitted = lcs.id|string in submitted_lcs_ids %}
-          <li class="flex items-center justify-between bg-white p-3 rounded-lg shadow-sm {% if is_submitted %}opacity-50{% endif %}">
-            <div>
-              <span class="font-mono font-bold text-blue-600">{{ lcs.id }}</span>
-              <span class="ml-2 text-gray-700">{{ lcs.title }}</span>
-              {% if is_submitted %}
-              <span class="ml-2 text-green-600 text-xs font-bold">(Sudah diupload)</span>
-              {% endif %}
-            </div>
-            <div class="flex gap-2">
-              {% if lcs.link %}
-              <a href="{{ lcs.link }}" target="_blank" class="bg-green-500 hover:bg-green-600 text-white px-3 py-1 rounded-lg text-sm inline-block">
-                Buka
-              </a>
-              {% endif %}
-              <button type="button" class="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded-lg text-sm"
-                      data-id="{{ lcs.id }}" data-title="{{ lcs.title|e }}" onclick="selectLcs(this)"
-                      {% if is_submitted %}disabled style="background-color: gray; cursor: not-allowed;"{% endif %}>
-                {% if is_submitted %}Terupload{% else %}Pilih{% endif %}
-              </button>
-            </div>
-          </li>
-          {% endfor %}
-        </ul>
+      <div id="pending-list" class="mb-6">
+        <div class="text-center text-gray-500 py-4">Klik "Import API" atau "Import JSON" untuk memuat konten LCS</div>
       </div>
-      {% else %}
-      <div class="mb-6 p-4 bg-gray-100 border border-gray-300 rounded-xl">
-        <p class="text-gray-600">Tidak ada konten LCS yang perlu diupload dari epusluh.</p>
+
+      <!-- Import Modal -->
+      <div id="importModal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50">
+        <div class="bg-white rounded-2xl p-6 w-full max-w-2xl max-h-[80vh] overflow-y-auto">
+          <h3 class="text-xl font-bold mb-4">Import JSON LCS</h3>
+          <textarea id="jsonInput" rows="15" class="w-full border rounded-lg p-3 font-mono text-xs" placeholder='Paste JSON array here, contoh: [{"id": 341, "title": "...", "date": "2026-04-04"}]'></textarea>
+          <div class="flex justify-end gap-2 mt-4">
+            <button onclick="closeImportModal()" class="px-4 py-2 bg-gray-300 rounded">Batal</button>
+            <button onclick="importManual()" class="px-4 py-2 bg-orange-600 text-white rounded">Import</button>
+          </div>
+        </div>
       </div>
-      {% endif %}
 
       <form method="POST" enctype="multipart/form-data" class="space-y-6" {% if not available_lcs %}onsubmit="return false"{% endif %}>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">LCS ID</label>
             <input type="text" name="lcs_id" id="lcs_id" required readonly
@@ -65,6 +53,13 @@
             <label class="block text-sm font-medium text-gray-700 mb-1">Content Title</label>
             <input type="text" name="content_title" id="content_title" required readonly
                    class="w-full px-4 py-2 border rounded-xl bg-gray-100"
+                   {% if not available_lcs %}disabled{% endif %}>
+          </div>
+
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Tanggal (Opsional)</label>
+            <input type="date" name="custom_date" id="custom_date"
+                   class="w-full px-4 py-2 border rounded-xl"
                    {% if not available_lcs %}disabled{% endif %}>
           </div>
         </div>
@@ -138,10 +133,105 @@
   </div>
 
   <script>
+  async function importPending() {
+    try {
+      const res = await fetch("/lcs/import-pending", { method: "POST" });
+      const data = await res.json();
+      if (data.success) {
+        loadPending();
+        alert(data.message);
+      } else {
+        alert(data.error || "Gagal import data");
+      }
+    } catch (err) {
+      alert("Error: " + err);
+    }
+  }
+
+  function showImportModal() {
+    document.getElementById("importModal").classList.remove("hidden");
+  }
+
+  function closeImportModal() {
+    document.getElementById("importModal").classList.add("hidden");
+  }
+
+  async function importManual() {
+    const jsonStr = document.getElementById("jsonInput").value;
+    if (!jsonStr.trim()) {
+      alert("JSON tidak boleh kosong");
+      return;
+    }
+
+    try {
+      const data = JSON.parse(jsonStr);
+      const res = await fetch("/lcs/import-manual", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ data: data })
+      });
+      const result = await res.json();
+      if (result.success) {
+        closeImportModal();
+        loadPending();
+        alert(result.message);
+      } else {
+        alert(result.error || "Gagal import");
+      }
+    } catch (err) {
+      alert("JSON tidak valid: " + err);
+    }
+  }
+
+  async function loadPending() {
+    try {
+      const res = await fetch("/lcs/get-pending");
+      const data = await res.json();
+      
+      const container = document.getElementById("pending-list");
+      if (!data || data.length === 0) {
+        container.innerHTML = '<div class="p-4 bg-gray-100 border border-gray-300 rounded-xl"><p class="text-gray-600">Tidak ada konten LCS yang perlu diupload.</p></div>';
+        return;
+      }
+
+      let html = '<div class="p-4 bg-yellow-50 border border-yellow-200 rounded-xl">' +
+                 '<h3 class="font-bold text-yellow-800 mb-2">Konten LCS yang perlu diupload:</h3>' +
+                 '<ul class="space-y-2">';
+      
+      data.forEach(lcs => {
+        html += `<li class="flex items-center justify-between bg-white p-3 rounded-lg shadow-sm">
+          <div>
+            <span class="font-mono font-bold text-blue-600">${lcs.id}</span>
+            <span class="ml-2 text-gray-700">${lcs.title}</span>
+            <span class="ml-2 text-red-500 text-xs font-bold">(${lcs.date})</span>
+          </div>
+          <div class="flex gap-2">
+            ${lcs.link ? `<a href="${lcs.link}" target="_blank" class="bg-green-500 hover:bg-green-600 text-white px-3 py-1 rounded-lg text-sm">Buka</a>` : ''}
+            <button type="button" class="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded-lg text-sm"
+                    data-id="${lcs.id}" data-title="${encodeURIComponent(lcs.title)}" data-date="${lcs.date}" onclick="selectLcs(this)">
+              Pilih
+            </button>
+          </div>
+        </li>`;
+      });
+      
+      html += '</ul></div>';
+      container.innerHTML = html;
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
   function selectLcs(btn) {
     document.getElementById('lcs_id').value = btn.dataset.id;
     document.getElementById('content_title').value = decodeURIComponent(btn.dataset.title);
+    if (btn.dataset.date) {
+      document.getElementById('custom_date').value = btn.dataset.date;
+    }
   }
+
+  // Auto load on page load
+  loadPending();
   </script>
 </body>
 </html>

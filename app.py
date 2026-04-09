@@ -129,6 +129,30 @@ def init_db():
     )
     """)
 
+    c.execute("""
+    CREATE TABLE IF NOT EXISTS lcs_pending (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        lcs_id TEXT UNIQUE,
+        content_title TEXT,
+        link TEXT,
+        date TEXT,
+        instruction TEXT,
+        media_type TEXT,
+        viewer_count INTEGER
+    )
+    """)
+
+    c.execute("PRAGMA table_info(lcs_pending)")
+    pending_cols = [col[1] for col in c.fetchall()]
+    if "date" not in pending_cols:
+        c.execute("ALTER TABLE lcs_pending ADD COLUMN date TEXT")
+    if "instruction" not in pending_cols:
+        c.execute("ALTER TABLE lcs_pending ADD COLUMN instruction TEXT")
+    if "media_type" not in pending_cols:
+        c.execute("ALTER TABLE lcs_pending ADD COLUMN media_type TEXT")
+    if "viewer_count" not in pending_cols:
+        c.execute("ALTER TABLE lcs_pending ADD COLUMN viewer_count INTEGER")
+
 
     conn.commit()
     conn.close()
@@ -1381,37 +1405,30 @@ def lcs_upload_page():
 
     user = session["user"]
 
-    conn = sqlite3.connect(DB_PATH)
-    c = conn.cursor()
-    c.execute("SELECT epusluh_username, epusluh_password FROM users WHERE id=?", (user["id"],))
-    user_creds = c.fetchone()
-    conn.close()
-
-    epusluh_username = user_creds[0] if user_creds else None
-    epusluh_password = user_creds[1] if user_creds else None
-
     available_lcs = []
     submitted_lcs_ids = []
-    token = lcs_login(epusluh_username, epusluh_password)
-    if token:
-        available_lcs = get_available_lcs_data(token)
 
-        conn = sqlite3.connect(DB_PATH)
-        c = conn.cursor()
-        c.execute("SELECT lcs_id FROM lcs_reports WHERE user_id=?", (user["id"],))
-        submitted_lcs_ids = [row[0] for row in c.fetchall()]
-        conn.close()
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    c.execute("SELECT lcs_id FROM lcs_reports WHERE user_id=?", (user["id"],))
+    submitted_lcs_ids = [row[0] for row in c.fetchall()]
+    conn.close()
 
     if request.method == "POST":
         lcs_id = request.form.get("lcs_id")
         content_title = request.form.get("content_title")
+        custom_date = request.form.get("custom_date")
 
         if "evidence_like" not in request.files or \
            "evidence_comment" not in request.files or \
            "evidence_share" not in request.files:
             return "Semua evidence (LIKE, COMMENT, SHARE) wajib diisi", 400
 
-        timestamp = datetime.now(ZoneInfo("Asia/Makassar"))
+        if custom_date:
+            timestamp = datetime.strptime(custom_date, "%Y-%m-%d")
+            timestamp = ZoneInfo("Asia/Makassar").localize(timestamp.replace(hour=12, minute=0, second=0))
+        else:
+            timestamp = datetime.now(ZoneInfo("Asia/Makassar"))
 
         like_file = request.files["evidence_like"]
         comment_file = request.files["evidence_comment"]
@@ -1463,9 +1480,148 @@ def lcs_upload_page():
         ORDER BY timestamp DESC
     """, (user["id"],))
     rows = c.fetchall()
+
+    c.execute("""
+        SELECT lcs_id, content_title, link, date
+        FROM lcs_pending
+        WHERE lcs_id NOT IN (SELECT lcs_id FROM lcs_reports WHERE user_id = ?)
+        ORDER BY date DESC
+    """, (user["id"],))
+    pending_rows = c.fetchall()
     conn.close()
 
-    return render_template("lcs.html", rows=rows, available_lcs=available_lcs, submitted_lcs_ids=submitted_lcs_ids)
+    return render_template("lcs.html", rows=rows, pending_rows=pending_rows, submitted_lcs_ids=submitted_lcs_ids)
+
+
+@app.route("/lcs/import-pending", methods=["POST"])
+def lcs_import_pending():
+    if "user" not in session:
+        return jsonify({"error": "unauthorized"}), 401
+
+    user = session["user"]
+
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    c.execute("SELECT epusluh_username, epusluh_password FROM users WHERE id=?", (user["id"],))
+    user_creds = c.fetchone()
+    conn.close()
+
+    epusluh_username = user_creds[0] if user_creds else None
+    epusluh_password = user_creds[1] if user_creds else None
+
+    token = lcs_login(epusluh_username, epusluh_password)
+    if not token:
+        return jsonify({"error": "Gagal login ke epusluh"}), 500
+
+    try:
+        resp = requests.get(
+            f"{LCS_API_BASE}/lcs?url=%2Flcs&page=1&per_page=50",
+            headers={"authorization": f"Bearer {token}"},
+            timeout=30
+        )
+        data = resp.json()
+
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+
+        for item in data.get("data", []):
+            lcs_id = item.get("id")
+            c.execute("""
+                INSERT OR REPLACE INTO lcs_pending 
+                (lcs_id, content_title, link, date, instruction, media_type, viewer_count)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (lcs_id, item.get("title", ""), item.get("link", ""), 
+                  item.get("date", ""), item.get("instruction", ""), 
+                  item.get("type", ""), item.get("viewer_count", 0)))
+
+        conn.commit()
+        conn.close()
+
+        return jsonify({"success": True, "message": f"Diimport {len(data.get('data', []))} data"})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/lcs/import-manual", methods=["POST"])
+def lcs_import_manual():
+    """Import manual JSON data"""
+    if "user" not in session:
+        return jsonify({"error": "unauthorized"}), 401
+
+    data = request.json.get("data", [])
+    if not data:
+        return jsonify({"error": "Data kosong"}), 400
+
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+
+    imported = 0
+    for item in data:
+        # Support both direct format and nested "data" format
+        lcs_data = item.get("data", item)
+        lcs_id = lcs_data.get("id")
+        
+        if lcs_id:
+            # Convert date format from "01-04-2026" to "2026-04-01"
+            date_str = lcs_data.get("date", "")
+            if date_str:
+                try:
+                    from datetime import datetime
+                    dt = datetime.strptime(date_str, "%d-%m-%Y")
+                    date_str = dt.strftime("%Y-%m-%d")
+                except:
+                    pass
+
+            c.execute("""
+                INSERT OR REPLACE INTO lcs_pending 
+                (lcs_id, content_title, link, date, instruction, media_type, viewer_count)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (lcs_id, lcs_data.get("title", ""), lcs_data.get("link", ""), 
+                  date_str, lcs_data.get("instruction", ""), 
+                  lcs_data.get("type", ""), lcs_data.get("viewer_count", 0)))
+            imported += 1
+
+    conn.commit()
+    conn.close()
+
+    return jsonify({"success": True, "message": f"Diimport {imported} data"})
+
+
+@app.route("/lcs/get-pending")
+def lcs_get_pending():
+    if "user" not in session:
+        return jsonify({"error": "unauthorized"}), 401
+
+    user = session["user"]
+
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    c.execute("SELECT lcs_id FROM lcs_reports WHERE user_id=?", (user["id"],))
+    submitted_ids = [row[0] for row in c.fetchall()]
+
+    c.execute("""
+        SELECT lcs_id, content_title, link, date, instruction, media_type, viewer_count
+        FROM lcs_pending
+        ORDER BY date DESC
+    """)
+    all_pending = c.fetchall()
+    conn.close()
+
+    pending = []
+    for row in all_pending:
+        lcs_id = row[0]
+        if lcs_id not in submitted_ids:
+            pending.append({
+                "id": row[0],
+                "title": row[1],
+                "link": row[2],
+                "date": row[3],
+                "instruction": row[4],
+                "media_type": row[5],
+                "viewer_count": row[6]
+            })
+
+    return jsonify(pending)
 
 
 @app.route("/lcs/download-report", methods=["GET", "POST"])
