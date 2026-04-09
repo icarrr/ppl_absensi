@@ -5,36 +5,58 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Dashboard - PPL Absensi</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <base href="{{ request.script_root }}/">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
-    body { font-family: 'Inter', sans-serif; }
-    .menu-card { transition: all 0.3s ease; }
-    .menu-card:hover { transform: translateY(-4px); }
+    body { font-family: 'Poppins', sans-serif; }
+    .menu-card { transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+    .menu-card:hover { transform: translateY(-8px) scale(1.02); }
+    .glass-card {
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(10px);
+    }
+    .hero-gradient {
+      background: linear-gradient(135deg, #22c55e 0%, #15803d 50%, #14532d 100%);
+    }
+    .floating { animation: float 3s ease-in-out infinite; }
+    @keyframes float {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-10px); }
+    }
   </style>
 </head>
 
-<body class="bg-slate-100 min-h-screen">
+<body class="bg-gradient-to-br from-green-50 via-emerald-50 to-yellow-50 min-h-screen">
 
 <!-- TOAST -->
 <div id="toast-container" class="fixed top-5 right-5 z-50 flex flex-col gap-2"></div>
 
 <div class="min-h-screen flex flex-col">
-  <!-- HEADER -->
-  <header class="bg-gradient-to-r from-blue-600 to-blue-700 text-white shadow-lg">
-    <div class="max-w-6xl mx-auto px-4 py-4 flex justify-between items-center">
-      <div>
-        <h1 class="text-xl font-bold">PPL Absensi</h1>
-        <p class="text-blue-200 text-sm">Sistem Absensi Penyuluh Pertanian</p>
-      </div>
-      <div class="flex items-center gap-3">
-        <div class="text-right">
-          <p class="font-semibold">{{ nama }}</p>
-          <p class="text-xs text-blue-200 capitalize">{{ role }}</p>
+  <!-- HERO HEADER -->
+  <header class="hero-gradient text-white relative overflow-hidden">
+    <!-- Decorative elements -->
+    <div class="absolute inset-0 overflow-hidden">
+      <div class="absolute -top-20 -right-20 w-64 h-64 bg-white/10 rounded-full blur-3xl"></div>
+      <div class="absolute -bottom-10 -left-10 w-48 h-48 bg-yellow-400/20 rounded-full blur-3xl"></div>
+    </div>
+    
+    <div class="relative max-w-6xl mx-auto px-4 py-6 flex justify-between items-center">
+      <div class="flex items-center gap-4">
+        <div class="w-14 h-14 bg-white/20 rounded-2xl flex items-center justify-center floating">
+          <i class="fas fa-leaf text-3xl"></i>
         </div>
-        <div class="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center">
-          <i class="fas fa-user"></i>
+        <div>
+          <h1 class="text-2xl font-bold">PPL Absensi</h1>
+          <p class="text-green-100 text-sm">Sistem Absensi Penyuluh Pertanian</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-4">
+        <div class="text-right">
+          <p class="font-semibold text-lg">{{ nama }}</p>
+          <p class="text-green-200 text-xs capitalize">{{ role }}</p>
+        </div>
+        <div class="w-12 h-12 bg-white/20 rounded-full flex items-center justify-center border-2 border-white/30">
+          <i class="fas fa-user-tie text-xl"></i>
         </div>
       </div>
     </div>
@@ -44,46 +66,68 @@
   <main class="flex-1 max-w-6xl mx-auto w-full px-4 py-8">
     
     <!-- WELCOME -->
-    <div class="mb-8">
-      <h2 class="text-2xl font-bold text-slate-800">Halo, {{ nama }} 👋</h2>
-      <p class="text-slate-500">Pilih menu di bawah untuk memulai</p>
+    <div class="mb-8 text-center">
+      <h2 class="text-3xl font-bold text-emerald-800">Halo, {{ nama }} 👋🌾</h2>
+      <p class="text-emerald-600 mt-2">Selamat datang di sistem absensi pertanian</p>
     </div>
 
     <!-- USER MENU -->
     {% if role == 'user' %}
-    <div class="mb-6">
-      <h3 class="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-4">Menu Utama</h3>
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <a href="{{ url_for('absensi') }}" class="menu-card bg-white rounded-2xl p-6 shadow-sm hover:shadow-lg border border-slate-200 text-center">
-          <div class="w-14 h-14 bg-green-100 rounded-2xl flex items-center justify-center mx-auto mb-3">
-            <i class="fas fa-clock text-green-600 text-xl"></i>
+    <div class="mb-8">
+      <h3 class="text-sm font-semibold text-emerald-700 uppercase tracking-wider mb-4 flex items-center gap-2">
+        <i class="fas fa-bolt"></i> Menu Utama
+      </h3>
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-6">
+        <a href="{{ url_for('absensi') }}" class="menu-card group">
+          <div class="glass-card rounded-3xl p-6 shadow-lg border-2 border-green-100 hover:border-green-400 text-center relative overflow-hidden">
+            <div class="absolute top-0 right-0 w-20 h-20 bg-green-100 rounded-bl-full -mr-10 -mt-10 transition-transform group-hover:scale-150"></div>
+            <div class="relative z-10">
+              <div class="w-16 h-16 bg-gradient-to-br from-green-400 to-green-600 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg">
+                <i class="fas fa-clock text-white text-2xl"></i>
+              </div>
+              <h4 class="font-bold text-emerald-800 text-lg">Absen</h4>
+              <p class="text-xs text-emerald-600 mt-1">Datang & Pulang</p>
+            </div>
           </div>
-          <h4 class="font-semibold text-slate-800">Absen</h4>
-          <p class="text-xs text-slate-500 mt-1">Datang & Pulang</p>
         </a>
 
-        <a href="{{ url_for('kegatan') }}" class="menu-card bg-white rounded-2xl p-6 shadow-sm hover:shadow-lg border border-slate-200 text-center">
-          <div class="w-14 h-14 bg-blue-100 rounded-2xl flex items-center justify-center mx-auto mb-3">
-            <i class="fas fa-camera text-blue-600 text-xl"></i>
+        <a href="{{ url_for('kegatan') }}" class="menu-card group">
+          <div class="glass-card rounded-3xl p-6 shadow-lg border-2 border-blue-100 hover:border-blue-400 text-center relative overflow-hidden">
+            <div class="absolute top-0 right-0 w-20 h-20 bg-blue-100 rounded-bl-full -mr-10 -mt-10 transition-transform group-hover:scale-150"></div>
+            <div class="relative z-10">
+              <div class="w-16 h-16 bg-gradient-to-br from-blue-400 to-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg">
+                <i class="fas fa-camera text-white text-2xl"></i>
+              </div>
+              <h4 class="font-bold text-blue-800 text-lg">Foto Kegiatan</h4>
+              <p class="text-xs text-blue-600 mt-1">Laporan harian</p>
+            </div>
           </div>
-          <h4 class="font-semibold text-slate-800">Foto Kegiatan</h4>
-          <p class="text-xs text-slate-500 mt-1">Laporan harian</p>
         </a>
 
-        <a href="{{ url_for('lcs_upload_page') }}" class="menu-card bg-white rounded-2xl p-6 shadow-sm hover:shadow-lg border border-slate-200 text-center">
-          <div class="w-14 h-14 bg-purple-100 rounded-2xl flex items-center justify-center mx-auto mb-3">
-            <i class="fas fa-chart-line text-purple-600 text-xl"></i>
+        <a href="{{ url_for('lcs_upload_page') }}" class="menu-card group">
+          <div class="glass-card rounded-3xl p-6 shadow-lg border-2 border-purple-100 hover:border-purple-400 text-center relative overflow-hidden">
+            <div class="absolute top-0 right-0 w-20 h-20 bg-purple-100 rounded-bl-full -mr-10 -mt-10 transition-transform group-hover:scale-150"></div>
+            <div class="relative z-10">
+              <div class="w-16 h-16 bg-gradient-to-br from-purple-400 to-purple-600 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg">
+                <i class="fas fa-chart-line text-white text-2xl"></i>
+              </div>
+              <h4 class="font-bold text-purple-800 text-lg">LCS</h4>
+              <p class="text-xs text-purple-600 mt-1">Upload & Report</p>
+            </div>
           </div>
-          <h4 class="font-semibold text-slate-800">LCS</h4>
-          <p class="text-xs text-slate-500 mt-1">Upload & Report</p>
         </a>
 
-        <a href="{{ url_for('export_absensi_bulanan') }}" class="menu-card bg-white rounded-2xl p-6 shadow-sm hover:shadow-lg border border-slate-200 text-center">
-          <div class="w-14 h-14 bg-indigo-100 rounded-2xl flex items-center justify-center mx-auto mb-3">
-            <i class="fas fa-file-pdf text-indigo-600 text-xl"></i>
+        <a href="{{ url_for('export_absensi_bulanan') }}" class="menu-card group">
+          <div class="glass-card rounded-3xl p-6 shadow-lg border-2 border-amber-100 hover:border-amber-400 text-center relative overflow-hidden">
+            <div class="absolute top-0 right-0 w-20 h-20 bg-amber-100 rounded-bl-full -mr-10 -mt-10 transition-transform group-hover:scale-150"></div>
+            <div class="relative z-10">
+              <div class="w-16 h-16 bg-gradient-to-br from-amber-400 to-amber-600 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg">
+                <i class="fas fa-file-pdf text-white text-2xl"></i>
+              </div>
+              <h4 class="font-bold text-amber-800 text-lg">Unduh Absensi</h4>
+              <p class="text-xs text-amber-600 mt-1">Export PDF</p>
+            </div>
           </div>
-          <h4 class="font-semibold text-slate-800">Unduh Absensi</h4>
-          <p class="text-xs text-slate-500 mt-1">Export PDF</p>
         </a>
       </div>
     </div>
@@ -91,50 +135,62 @@
 
     <!-- ADMIN MENU -->
     {% if role == 'admin' %}
-    <div class="mb-6">
-      <h3 class="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-4">Menu Admin</h3>
+    <div class="mb-8">
+      <h3 class="text-sm font-semibold text-emerald-700 uppercase tracking-wider mb-4 flex items-center gap-2">
+        <i class="fas fa-cogs"></i> Menu Admin
+      </h3>
       <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
-        <a href="{{ url_for('manual_absen') }}" class="menu-card bg-white rounded-2xl p-5 shadow-sm hover:shadow-lg border border-slate-200 text-center">
-          <div class="w-12 h-12 bg-amber-100 rounded-xl flex items-center justify-center mx-auto mb-2">
-            <i class="fas fa-edit text-amber-600 text-lg"></i>
+        <a href="{{ url_for('manual_absen') }}" class="menu-card group">
+          <div class="bg-white rounded-2xl p-4 shadow-md border-2 border-transparent hover:border-amber-400 text-center">
+            <div class="w-12 h-12 bg-gradient-to-br from-amber-400 to-amber-600 rounded-xl flex items-center justify-center mx-auto mb-2">
+              <i class="fas fa-edit text-white text-lg"></i>
+            </div>
+            <h4 class="font-semibold text-slate-700 text-sm">Manual Absen</h4>
           </div>
-          <h4 class="font-semibold text-slate-800 text-sm">Manual Absen</h4>
         </a>
 
-        <a href="{{ url_for('absensi_log') }}" class="menu-card bg-white rounded-2xl p-5 shadow-sm hover:shadow-lg border border-slate-200 text-center">
-          <div class="w-12 h-12 bg-sky-100 rounded-xl flex items-center justify-center mx-auto mb-2">
-            <i class="fas fa-list text-sky-600 text-lg"></i>
+        <a href="{{ url_for('absensi_log') }}" class="menu-card group">
+          <div class="bg-white rounded-2xl p-4 shadow-md border-2 border-transparent hover:border-sky-400 text-center">
+            <div class="w-12 h-12 bg-gradient-to-br from-sky-400 to-sky-600 rounded-xl flex items-center justify-center mx-auto mb-2">
+              <i class="fas fa-list text-white text-lg"></i>
+            </div>
+            <h4 class="font-semibold text-slate-700 text-sm">Log Absensi</h4>
           </div>
-          <h4 class="font-semibold text-slate-800 text-sm">Log Absensi</h4>
         </a>
 
-        <a href="{{ url_for('admin_users') }}" class="menu-card bg-white rounded-2xl p-5 shadow-sm hover:shadow-lg border border-slate-200 text-center">
-          <div class="w-12 h-12 bg-orange-100 rounded-xl flex items-center justify-center mx-auto mb-2">
-            <i class="fas fa-users text-orange-600 text-lg"></i>
+        <a href="{{ url_for('admin_users') }}" class="menu-card group">
+          <div class="bg-white rounded-2xl p-4 shadow-md border-2 border-transparent hover:border-orange-400 text-center">
+            <div class="w-12 h-12 bg-gradient-to-br from-orange-400 to-orange-600 rounded-xl flex items-center justify-center mx-auto mb-2">
+              <i class="fas fa-users text-white text-lg"></i>
+            </div>
+            <h4 class="font-semibold text-slate-700 text-sm">Kelola Users</h4>
           </div>
-          <h4 class="font-semibold text-slate-800 text-sm">Kelola Users</h4>
         </a>
 
-        <a href="{{ url_for('admin_absensi') }}" class="menu-card bg-white rounded-2xl p-5 shadow-sm hover:shadow-lg border border-slate-200 text-center">
-          <div class="w-12 h-12 bg-purple-100 rounded-xl flex items-center justify-center mx-auto mb-2">
-            <i class="fas fa-cogs text-purple-600 text-lg"></i>
+        <a href="{{ url_for('admin_absensi') }}" class="menu-card group">
+          <div class="bg-white rounded-2xl p-4 shadow-md border-2 border-transparent hover:border-purple-400 text-center">
+            <div class="w-12 h-12 bg-gradient-to-br from-purple-400 to-purple-600 rounded-xl flex items-center justify-center mx-auto mb-2">
+              <i class="fas fa-cogs text-white text-lg"></i>
+            </div>
+            <h4 class="font-semibold text-slate-700 text-sm">Kelola Absensi</h4>
           </div>
-          <h4 class="font-semibold text-slate-800 text-sm">Kelola Absensi</h4>
         </a>
 
-        <a href="{{ url_for('admin_kegatan') }}" class="menu-card bg-white rounded-2xl p-5 shadow-sm hover:shadow-lg border border-slate-200 text-center">
-          <div class="w-12 h-12 bg-pink-100 rounded-xl flex items-center justify-center mx-auto mb-2">
-            <i class="fas fa-tasks text-pink-600 text-lg"></i>
+        <a href="{{ url_for('admin_kegatan') }}" class="menu-card group">
+          <div class="bg-white rounded-2xl p-4 shadow-md border-2 border-transparent hover:border-pink-400 text-center">
+            <div class="w-12 h-12 bg-gradient-to-br from-pink-400 to-pink-600 rounded-xl flex items-center justify-center mx-auto mb-2">
+              <i class="fas fa-tasks text-white text-lg"></i>
+            </div>
+            <h4 class="font-semibold text-slate-700 text-sm">Kelola Kegiatan</h4>
           </div>
-          <h4 class="font-semibold text-slate-800 text-sm">Kelola Kegiatan</h4>
         </a>
       </div>
     </div>
     {% endif %}
 
     <!-- LOGOUT -->
-    <div class="mt-8 pt-6 border-t border-slate-200">
-      <a href="{{ url_for('logout') }}" class="inline-flex items-center gap-2 text-red-600 hover:text-red-700 font-medium">
+    <div class="mt-8 pt-6 border-t border-emerald-200">
+      <a href="{{ url_for('logout') }}" class="inline-flex items-center gap-2 text-red-600 hover:text-red-700 font-medium px-4 py-2 rounded-full hover:bg-red-50 transition">
         <i class="fas fa-sign-out-alt"></i>
         <span>Logout</span>
       </a>
@@ -143,9 +199,15 @@
   </main>
 
   <!-- FOOTER -->
-  <footer class="bg-white border-t border-slate-200 py-4 mt-auto">
-    <div class="max-w-6xl mx-auto px-4 text-center text-sm text-slate-500">
-      &copy; 2026 PPL Absensi. All rights reserved.
+  <footer class="bg-emerald-800 text-white py-4 mt-auto">
+    <div class="max-w-6xl mx-auto px-4 flex flex-col md:flex-row justify-between items-center gap-2">
+      <div class="flex items-center gap-2">
+        <i class="fas fa-leaf text-emerald-300"></i>
+        <span class="text-sm">2026 PPL Absensi - Sistem Absensi Penyuluh Pertanian</span>
+      </div>
+      <div class="text-emerald-300 text-sm">
+        🌾 Mari petani Indonesia maju! 🌾
+      </div>
     </div>
   </footer>
 </div>
@@ -156,7 +218,7 @@ function showToast(msg, success=true){
     const toast = document.createElement("div");
     toast.innerText = msg;
     const bgColor = success ? "bg-green-600" : "bg-red-600";
-    toast.className = `${bgColor} text-white px-4 py-2 rounded-xl shadow-md opacity-0 transform translate-x-24 transition-all`;
+    toast.className = `${bgColor} text-white px-4 py-2 rounded-xl shadow-lg opacity-0 transform translate-x-24 transition-all`;
     container.appendChild(toast);
 
     setTimeout(()=> {
