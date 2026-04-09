@@ -40,6 +40,34 @@
         </div>
       </div>
 
+      <!-- Reupload Modal -->
+      <div id="reuploadModal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50">
+        <div class="bg-white rounded-2xl p-6 w-full max-w-lg">
+          <h3 class="text-xl font-bold mb-4 text-orange-600">Upload Ulang LCS</h3>
+          <p id="reuploadInfo" class="text-sm text-gray-600 mb-4"></p>
+          <form id="reuploadForm" method="POST" enctype="multipart/form-data" class="space-y-4">
+            <input type="hidden" name="reupload_lcs_id" id="reupload_lcs_id">
+            <input type="hidden" name="reupload_content_title" id="reupload_content_title">
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">Evidence LIKE Baru</label>
+              <input type="file" name="evidence_like" accept="image/*" required class="w-full border rounded-xl p-2">
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">Evidence COMMENT Baru</label>
+              <input type="file" name="evidence_comment" accept="image/*" required class="w-full border rounded-xl p-2">
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">Evidence SHARE Baru</label>
+              <input type="file" name="evidence_share" accept="image/*" required class="w-full border rounded-xl p-2">
+            </div>
+            <div class="flex justify-end gap-2">
+              <button type="button" onclick="closeReuploadModal()" class="px-4 py-2 bg-gray-300 rounded">Batal</button>
+              <button type="submit" class="px-4 py-2 bg-orange-600 text-white rounded">Upload Ulang</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
       <form method="POST" enctype="multipart/form-data" class="space-y-6" {% if not available_lcs %}onsubmit="return false"{% endif %}>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
@@ -100,6 +128,7 @@
                 <th class="px-4 py-2 text-left">Content Title</th>
                 <th class="px-4 py-2 text-left">Tanggal</th>
                 <th class="px-4 py-2 text-center">Evidence</th>
+                <th class="px-4 py-2 text-center">Aksi</th>
               </tr>
             </thead>
             <tbody>
@@ -112,6 +141,12 @@
                   {% if row[3] %}<a href="/photos/{{ row[3].split('/')[-1] }}" target="_blank" class="text-blue-600">LIKE</a>{% endif %}
                   {% if row[4] %}<a href="/photos/{{ row[4].split('/')[-1] }}" target="_blank" class="text-green-600">COMMENT</a>{% endif %}
                   {% if row[5] %}<a href="/photos/{{ row[5].split('/')[-1] }}" target="_blank" class="text-purple-600">SHARE</a>{% endif %}
+                </td>
+                <td class="px-4 py-2 text-center">
+                  <button onclick="showReuploadModal('{{ row[0] }}', '{{ row[1] }}')" 
+                          class="text-orange-600 hover:text-orange-800 text-sm font-medium">
+                    🔄 Upload Ulang
+                  </button>
                 </td>
               </tr>
               {% endfor %}
@@ -229,6 +264,38 @@
       document.getElementById('custom_date').value = btn.dataset.date;
     }
   }
+
+  function showReuploadModal(lcsId, contentTitle) {
+    document.getElementById('reupload_lcs_id').value = lcsId;
+    document.getElementById('reupload_content_title').value = contentTitle;
+    document.getElementById('reuploadInfo').innerHTML = `LCS ID: <strong>${lcsId}</strong><br>Title: <strong>${contentTitle}</strong>`;
+    document.getElementById('reuploadModal').classList.remove('hidden');
+  }
+
+  function closeReuploadModal() {
+    document.getElementById('reuploadModal').classList.add('hidden');
+  }
+
+  document.getElementById('reuploadForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const formData = new FormData(e.target);
+    try {
+      const res = await fetch("/lcs/reupload", {
+        method: "POST",
+        body: formData
+      });
+      const result = await res.json();
+      if (result.success) {
+        alert("Upload ulang berhasil!");
+        closeReuploadModal();
+        window.location.reload();
+      } else {
+        alert(result.error || "Gagal upload ulang");
+      }
+    } catch (err) {
+      alert("Error: " + err);
+    }
+  };
 
   // Auto load on page load
   loadPending();

@@ -2,272 +2,317 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Absensi</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Absensi - PPL Absensi</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
   <base href="{{ request.script_root }}/">
   <style>
-    body { font-family: Arial, sans-serif; }
+    * { font-family: 'Poppins', sans-serif; }
+    body { font-family: 'Poppins', sans-serif; }
+    input, button, select, textarea { font-size: 16px; }
   </style>
 </head>
 
-<body class="bg-gradient-to-b from-blue-100 via-blue-50 to-white min-h-screen flex items-center justify-center p-4">
+<body class="bg-gradient-to-b from-green-50 via-emerald-50 to-white min-h-screen p-2 sm:p-4">
 
 <!-- TOAST -->
-<div id="toast-container"
-     class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-[90%] max-w-md"></div>
+<div id="toast-container" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-[95%] max-w-md"></div>
 
-<div class="w-full max-w-xl">
-  <div class="bg-white shadow-2xl rounded-3xl p-6 space-y-6 border border-gray-200">
+<div class="w-full max-w-xl mx-auto">
+  <div class="bg-white shadow-2xl rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-4 sm:space-y-6 border border-gray-100">
 
     <!-- HEADER -->
     <div class="flex justify-between items-center">
-      <h1 class="text-2xl font-extrabold text-blue-700">📸 Absensi Lapangan</h1>
-      <a href="/logout" class="text-sm text-red-500 font-semibold">Logout</a>
+      <a href="/dashboard" class="text-emerald-600 hover:bg-emerald-50 px-2 py-1 rounded-lg text-sm">← Dashboard</a>
+      <div class="text-right">
+        <h1 class="text-xl sm:text-2xl font-extrabold text-emerald-700">📸 Absensi</h1>
+        <p class="text-xs text-gray-500">Penyuluh Pertanian</p>
+      </div>
+      <a href="/logout" class="text-sm text-red-500 font-semibold px-3 py-1 hover:bg-red-50 rounded-lg">Logout</a>
     </div>
 
     <!-- STEP INDICATOR -->
-    <div class="grid grid-cols-3 gap-2 text-center text-xs font-semibold">
-      <div id="step1" class="p-2 rounded-xl bg-blue-100 text-blue-700">1. Data</div>
-      <div id="step2" class="p-2 rounded-xl bg-gray-100 text-gray-500">2. Foto</div>
-      <div id="step3" class="p-2 rounded-xl bg-gray-100 text-gray-500">3. Kirim</div>
+    <div class="grid grid-cols-3 gap-1 sm:gap-2 text-xs sm:text-sm font-semibold">
+      <div id="step1" class="p-2 rounded-xl bg-emerald-100 text-emerald-700 text-center">1. Data</div>
+      <div id="step2" class="p-2 rounded-xl bg-gray-100 text-gray-500 text-center">2. Foto</div>
+      <div id="step3" class="p-2 rounded-xl bg-gray-100 text-gray-500 text-center">3. Kirim</div>
     </div>
 
     <!-- GUIDE -->
-    <div class="bg-blue-50 border border-blue-200 rounded-xl p-4 text-sm text-blue-800">
-      <b>Panduan Singkat</b>
-      <ol class="list-decimal list-inside">
-        <li>Ambil data & lokasi</li>
-        <li>Ambil foto (dikompres otomatis)</li>
+    <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 sm:p-4 text-xs sm:text-sm text-emerald-800">
+      <b>Panduan:</b>
+      <ol class="list-decimal list-inside mt-1">
+        <li>Ambil data & lokasi otomatis</li>
+        <li>Ambil foto absensi</li>
         <li>Kirim absensi</li>
       </ol>
     </div>
 
-    <!-- STEP 1 -->
+    <!-- STEP 1: GET DATA -->
     <button id="getMeta"
-      class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow-lg">
-      📍 Ambil Data PPL & Koordinat
+      class="w-full bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-600 hover:to-green-700 text-white font-bold py-3 sm:py-4 rounded-xl shadow-lg active:scale-95 transition-all">
+      📍 Ambil Data & Lokasi
     </button>
 
     <!-- METADATA -->
-    <div id="metaBox" class="hidden bg-gray-50 p-4 rounded-2xl border space-y-4">
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-        <input id="nama" placeholder="Nama" class="border rounded-lg px-3 py-2">
-        <input id="instansi" placeholder="Instansi" class="border rounded-lg px-3 py-2">
-        <input id="desa" placeholder="Desa" class="border rounded-lg px-3 py-2">
-        <input id="kecamatan" placeholder="Kecamatan" class="border rounded-lg px-3 py-2">
-        <input id="kabupaten" placeholder="Kabupaten" class="border rounded-lg px-3 py-2">
-        <input id="provinsi" placeholder="Provinsi" class="border rounded-lg px-3 py-2">
+    <div id="metaBox" class="hidden bg-gray-50 p-3 sm:p-4 rounded-2xl border space-y-3">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3 text-sm">
+        <input id="nama" placeholder="Nama" class="border-2 border-gray-200 rounded-lg px-3 py-2 focus:border-emerald-500 focus:outline-none">
+        <input id="instansi" placeholder="Instansi" class="border-2 border-gray-200 rounded-lg px-3 py-2 focus:border-emerald-500 focus:outline-none">
+        <input id="desa" placeholder="Desa" class="border-2 border-gray-200 rounded-lg px-3 py-2 focus:border-emerald-500 focus:outline-none">
+        <input id="kecamatan" placeholder="Kecamatan" class="border-2 border-gray-200 rounded-lg px-3 py-2 focus:border-emerald-500 focus:outline-none">
+        <input id="kabupaten" placeholder="Kabupaten" class="border-2 border-gray-200 rounded-lg px-3 py-2 focus:border-emerald-500 focus:outline-none">
+        <input id="provinsi" placeholder="Provinsi" class="border-2 border-gray-200 rounded-lg px-3 py-2 focus:border-emerald-500 focus:outline-none">
       </div>
 
-      <div class="flex justify-between bg-white p-3 rounded-xl border text-sm font-semibold">
-        <span>Index Number</span>
-        <span id="index_number" class="text-blue-700"></span>
+      <div class="flex justify-between items-center bg-white p-3 rounded-xl border text-sm font-semibold">
+        <span>Index Number:</span>
+        <span id="index_number" class="text-emerald-700 text-lg"></span>
       </div>
 
       <div class="grid grid-cols-2 gap-2">
-        <input id="latInput" placeholder="Latitude" class="border rounded-lg px-3 py-2 bg-gray-100">
-        <input id="lonInput" placeholder="Longitude" class="border rounded-lg px-3 py-2 bg-gray-100">
+        <input id="latInput" placeholder="Latitude" class="border-2 border-gray-200 rounded-lg px-3 py-2 bg-gray-100 text-gray-500">
+        <input id="lonInput" placeholder="Longitude" class="border-2 border-gray-200 rounded-lg px-3 py-2 bg-gray-100 text-gray-500">
       </div>
 
       <input id="status_absen" readonly
-             class="w-full border rounded-lg px-3 py-2 bg-green-100 text-green-800 font-bold text-center">
+             class="w-full border-2 border-emerald-200 rounded-lg px-3 py-3 bg-emerald-100 text-emerald-800 font-bold text-center">
     </div>
 
     <!-- FORM -->
-    <form id="absensiForm" class="space-y-4">
+    <form id="absensiForm" class="space-y-3 sm:space-y-4">
 
-      <label class="font-bold">📷 Ambil Foto Absensi</label>
-      <input type="file"
-             id="photoInput"
-             accept="image/*"
-             capture="environment"
-             disabled
-             class="w-full border-2 border-dashed rounded-xl p-4 bg-gray-100 cursor-not-allowed">
+      <label class="font-bold text-gray-700 block">📷 Ambil Foto Absensi</label>
 
-      <div id="previewContainer" class="hidden">
-        <img id="photoPreview" class="rounded-xl shadow-lg w-full">
-        <p class="text-xs text-gray-500 mt-1">Foto dikompres otomatis</p>
+      <!-- CAMERA -->
+      <div class="relative rounded-2xl overflow-hidden bg-gray-900 aspect-[3/4] sm:aspect-video max-h-[50vh]">
+        <video id="video" class="absolute inset-0 w-full h-full object-cover" autoplay playsinline></video>
+        <canvas id="canvas" class="hidden"></canvas>
+        <img id="photo" class="hidden absolute inset-0 w-full h-full object-cover">
+        
+        <!-- Camera Controls -->
+        <div class="absolute bottom-4 left-0 right-0 flex justify-center gap-4">
+          <button type="button" id="captureBtn" class="w-14 h-14 sm:w-16 sm:h-16 bg-white rounded-full shadow-lg flex items-center justify-center active:scale-90 transition-transform">
+            <div class="w-10 h-10 sm:w-12 sm:h-12 bg-emerald-500 rounded-full border-4 border-emerald-300"></div>
+          </button>
+        </div>
+
+        <button type="button" id="switchCam" class="absolute top-4 right-4 w-10 h-10 bg-black/50 rounded-full flex items-center justify-center text-white">
+          <i class="fas fa-camera-rotate"></i>
+        </button>
       </div>
 
-      <div id="progressContainer" class="hidden w-full bg-gray-200 rounded-full h-3">
-        <div id="progressBar" class="bg-green-500 h-3 w-0 rounded-full"></div>
+      <!-- PHOTO PREVIEW -->
+      <div id="previewBox" class="hidden">
+        <p class="text-sm text-emerald-600 font-semibold mb-2">📸 Foto sudah diambil!</p>
+        <img id="preview" class="w-full rounded-xl shadow-lg max-h-48 object-cover">
+        <button type="button" id="retakeBtn" class="mt-2 text-sm text-gray-500 hover:text-gray-700">📷 Ambil Ulang</button>
       </div>
 
-      <button id="submitBtn"
-              disabled
-              class="w-full bg-green-600 text-white py-3 rounded-xl font-bold opacity-50 cursor-not-allowed flex items-center justify-center gap-2">
-        <svg id="spinner" class="hidden w-5 h-5 animate-spin text-white"
-            xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-          <circle class="opacity-25" cx="12" cy="12" r="10"
-                  stroke="currentColor" stroke-width="4"></circle>
-          <path class="opacity-75" fill="currentColor"
-                d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
-        </svg>
-        <span id="submitText">🚀 Kirim Absensi</span>
+      <input type="file" id="photoInput" name="photo" accept="image/*" capture="environment" class="hidden">
+
+      <!-- SUBMIT -->
+      <button type="submit" id="submitBtn"
+        class="w-full bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-600 hover:to-green-700 text-white font-bold py-3 sm:py-4 rounded-xl shadow-lg active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed">
+        📤 Kirim Absensi
       </button>
     </form>
-
-    <!-- RESULT -->
-    <div id="resultContainer"
-         class="hidden bg-green-50 p-4 rounded-2xl border border-green-300 space-y-3 text-center">
-      <b class="text-green-700">✅ Absensi Berhasil</b>
-      <img id="resultPhoto" class="rounded-xl shadow-lg w-full">
-      <a id="downloadBtn"
-         download="absensi.jpg"
-         class="block bg-blue-600 text-white py-2 rounded-xl font-semibold">
-         ⬇ Download Foto
-      </a>
-    </div>
-
-    <a href="{{ url_for('dashboard') }}"
-       class="block text-center bg-gray-200 py-2 rounded-xl font-semibold">
-      ⬅ Kembali ke Home
-    </a>
 
   </div>
 </div>
 
 <script>
-let compressedBlob=null;
-
-function showToast(msg, ok=true){
+// Toast
+function showToast(msg, success=true){
   const container = document.getElementById("toast-container");
-  if(!container) return;
-
-  const t = document.createElement("div");
-  t.className = `px-4 py-2 rounded-xl text-white shadow
-    ${ok ? 'bg-green-600' : 'bg-red-600'}`;
-  t.innerText = msg;
-
-  container.appendChild(t);
-  setTimeout(()=>t.remove(),4000);
+  const toast = document.createElement("div");
+  toast.innerText = msg;
+  const bgColor = success ? "bg-emerald-600" : "bg-red-600";
+  toast.className = `${bgColor} text-white px-4 py-3 rounded-xl shadow-lg text-sm`;
+  container.appendChild(toast);
+  setTimeout(()=> container.removeChild(toast), 4000);
 }
 
-/* STEP 1 */
-getMeta.onclick=async()=>{
-  const d=await (await fetch("/get-metadata")).json();
-  ["nama","instansi","desa","kecamatan","kabupaten","provinsi"]
-    .forEach(k=>document.getElementById(k).value=d[k]);
-  index_number.innerText=d.index_number;
-  status_absen.value=d.status_absen;
-
-  navigator.geolocation.getCurrentPosition(p=>{
-    latInput.value=p.coords.latitude.toFixed(5);
-    lonInput.value=p.coords.longitude.toFixed(5);
-  });
-
-  metaBox.classList.remove("hidden");
-  photoInput.disabled=false;
-  photoInput.classList.remove("bg-gray-100","cursor-not-allowed");
-  step2.classList.replace("bg-gray-100","bg-blue-100");
-  showToast("Data & lokasi siap");
-}
-
-/* COMPRESS IMAGE */
-photoInput.onchange=e=>{
-  const file=e.target.files[0];
-  const img=new Image();
-  img.src=URL.createObjectURL(file);
-
-  img.onload=()=>{
-    const max=1280;
-    let w=img.width,h=img.height;
-    if(w>h && w>max){h*=max/w;w=max}
-    if(h>w && h>max){w*=max/h;h=max}
-
-    const c=document.createElement("canvas");
-    c.width=w;c.height=h;
-    c.getContext("2d").drawImage(img,0,0,w,h);
-
-    c.toBlob(b=>{
-      compressedBlob=b;
-      photoPreview.src=URL.createObjectURL(b);
-      previewContainer.classList.remove("hidden");
-      submitBtn.disabled=false;
-      submitBtn.classList.remove("opacity-50","cursor-not-allowed");
-      step3.classList.replace("bg-gray-100","bg-blue-100");
-      showToast("Foto siap diupload");
-    },"image/jpeg",0.75);
+// Steps
+function setStep(n){
+  for(let i=1; i<=3; i++){
+    const el = document.getElementById("step"+i);
+    if(i==n){
+      el.className = "p-2 rounded-xl bg-emerald-100 text-emerald-700 text-center font-bold";
+    } else {
+      el.className = "p-2 rounded-xl bg-gray-100 text-gray-400 text-center";
+    }
   }
 }
 
-/* SUBMIT */
-absensiForm.onsubmit = e => {
-  e.preventDefault();
-  if (!compressedBlob) return;
-
-  submitBtn.disabled = true;
-  submitBtn.classList.add("opacity-50","cursor-not-allowed");
-  spinner.classList.remove("hidden");
-  submitText.innerText = "Mengirim...";
-  showToast("Mengirim absensi...", true);
-
-  const fd = new FormData();
-  fd.append("photo", compressedBlob, "absensi.jpg");
-  ["nama","instansi","desa","kecamatan","kabupaten","provinsi"]
-    .forEach(i => fd.append(i, document.getElementById(i).value));
-  fd.append("lat", latInput.value);
-  fd.append("lon", lonInput.value);
-
-  const x = new XMLHttpRequest();
-  x.open("POST", "/absen");
-  x.responseType = "blob";
-  progressContainer.classList.remove("hidden");
-
-  x.upload.onprogress = e => {
-    progressBar.style.width = Math.round(e.loaded / e.total * 100) + "%";
-  };
-
-  x.onload = () => {
-      spinner.classList.add("hidden");
-      submitText.innerText = "🚀 Kirim Absensi";
-
-      if (x.status !== 200) {
-        showToast("Upload gagal", false);
-        submitBtn.disabled = false;
-        submitBtn.classList.remove("opacity-50","cursor-not-allowed");
-        return;
-      }
-
-      const url = URL.createObjectURL(x.response);
-
-      // ===== generate filename unik =====
-      const userId = document.getElementById("index_number").innerText || "user";
-      const now = new Date();
-      const timestamp = now.getTime(); // milidetik
-      const randomStr = Math.random().toString(36).substring(2, 6); // 4 char random
-      const filename = `absensi_${userId}_${timestamp}_${randomStr}.jpg`;
-
-      // ===== trigger auto-download =====
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-
-      // tampilkan preview & toast
-      resultPhoto.src = url;
-      downloadBtn.href = url;
-      downloadBtn.download = filename;
-      resultContainer.classList.remove("hidden");
-      showToast("Absensi berhasil & foto didownload");
-
-      submitBtn.disabled = true;
-  };
-
-  x.onerror = () => {
-    spinner.classList.add("hidden");
-    submitText.innerText = "🚀 Kirim Absensi";
-    submitBtn.disabled = false;
-    submitBtn.classList.remove("opacity-50","cursor-not-allowed");
-    showToast("Koneksi bermasalah", false);
-  };
-
-  x.send(fd);
+// Get Metadata
+document.getElementById("getMeta").onclick = async () => {
+  setStep(1);
+  if(!navigator.geolocation) return showToast("GPS tidak support", false);
+  
+  document.getElementById("getMeta").innerText = "⏳ Mengambil...";
+  
+  navigator.geolocation.getCurrentPosition(async (pos) => {
+    const lat = pos.coords.latitude.toFixed(6);
+    const lon = pos.coords.longitude.toFixed(6);
+    
+    await fetch("/set-coordinate", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({lat, lon})
+    });
+    
+    const res = await fetch("/get-metadata");
+    const data = await res.json();
+    
+    document.getElementById("nama").value = data.nama || "";
+    document.getElementById("instansi").value = data.instansi || "";
+    document.getElementById("desa").value = data.desa || "";
+    document.getElementById("kecamatan").value = data.kecamatan || "";
+    document.getElementById("kabupaten").value = data.kabupaten || "";
+    document.getElementById("provinsi").value = data.provinsi || "";
+    document.getElementById("latInput").value = lat;
+    document.getElementById("lonInput").value = lon;
+    document.getElementById("index_number").innerText = data.index_number;
+    document.getElementById("status_absen").value = data.status_absen.toUpperCase();
+    
+    document.getElementById("metaBox").classList.remove("hidden");
+    document.getElementById("getMeta").innerText = "✅ Data Berhasil Diambil";
+    setStep(2);
+  }, (err) => {
+    showToast("Gagal mengambil lokasi", false);
+    document.getElementById("getMeta").innerText = "📍 Ambil Ulang";
+  }, {enableHighAccuracy: true});
 };
-</script>
 
+// Camera
+let stream = null;
+const video = document.getElementById("video");
+const canvas = document.getElementById("canvas");
+const photo = document.getElementById("photo");
+let photoData = null;
+
+async function startCam(){
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "environment" },
+      audio: false
+    });
+    video.srcObject = stream;
+    video.classList.remove("hidden");
+    photo.classList.add("hidden");
+  } catch(e) {
+    console.log("Cam error:", e);
+    document.getElementById("captureBtn").classList.add("hidden");
+  }
+}
+
+let captureEnabled = true;
+document.getElementById("captureBtn").onclick = () => {
+  if(!captureEnabled || !stream || video.videoWidth === 0) return;
+  captureEnabled = false;
+  
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  canvas.getContext("2d").drawImage(video, 0, 0);
+  photoData = canvas.toDataURL("image/jpeg", 0.7);
+  
+  video.classList.add("hidden");
+  photo.src = photoData;
+  photo.classList.remove("hidden");
+  
+  document.getElementById("previewBox").classList.remove("hidden");
+  document.getElementById("preview").src = photoData;
+  
+  if(stream){
+    stream.getTracks().forEach(t => t.stop());
+  }
+  setStep(3);
+};
+
+document.getElementById("retakeBtn").onclick = () => {
+  document.getElementById("previewBox").classList.add("hidden");
+  captureEnabled = true;
+  startCam();
+  setStep(2);
+};
+
+document.getElementById("switchCam").onclick = async () => {
+  if(stream) stream.getTracks().forEach(t => t.stop());
+  const facing = video.srcObject?.getTracks()[0]?.getSettings().facingMode === "user" ? "environment" : "user";
+  stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: facing}});
+  video.srcObject = stream;
+  captureEnabled = true;
+};
+
+startCam();
+
+// Submit
+document.getElementById("absensiForm").onsubmit = async (e) => {
+  e.preventDefault();
+  
+  const nama = document.getElementById("nama").value;
+  const instansi = document.getElementById("instansi").value;
+  const desa = document.getElementById("desa").value;
+  const kecamatan = document.getElementById("kecamatan").value;
+  const kabupaten = document.getElementById("kabupaten").value;
+  const provinsi = document.getElementById("provinsi").value;
+  const lat = document.getElementById("latInput").value;
+  const lon = document.getElementById("lonInput").value;
+  
+  if(!photoData){
+    return showToast("Ambil foto dulu!", false);
+  }
+  
+  document.getElementById("submitBtn").disabled = true;
+  document.getElementById("submitBtn").innerText = "⏳ Mengirim...";
+  
+  const formData = new FormData();
+  formData.append("photo", dataURItoBlob(photoData), "photo.jpg");
+  formData.append("nama", nama);
+  formData.append("instansi", instansi);
+  formData.append("desa", desa);
+  formData.append("kecamatan", kecamatan);
+  formData.append("kabupaten", kabupaten);
+  formData.append("provinsi", provinsi);
+  formData.append("lat", lat);
+  formData.append("lon", lon);
+  
+  try {
+    const res = await fetch("/absen", {
+      method: "POST",
+      body: formData
+    });
+    
+    if(res.ok){
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "absensi.jpg";
+      a.click();
+      showToast("Absensi berhasil! ✅");
+      setTimeout(() => window.location.reload(), 2000);
+    } else {
+      showToast("Gagal mengirim absensi", false);
+    }
+  } catch(err){
+    showToast("Error: " + err.message, false);
+  }
+  
+  document.getElementById("submitBtn").disabled = false;
+  document.getElementById("submitBtn").innerText = "📤 Kirim Absensi";
+};
+
+function dataURItoBlob(dataURI){
+  const byteString = atob(dataURI.split(",")[1]);
+  const mimeString = dataURI.split(",")[0].split(":")[1].split(";")[0];
+  const ab = new ArrayBuffer(byteString.length);
+  const ia = new Uint8Array(ab);
+  for(let i=0; i<byteString.length; i++) ia[i] = byteString.charCodeAt(i);
+  return new Blob([ab], {type: mimeString});
+}
+</script>
 </body>
 </html>

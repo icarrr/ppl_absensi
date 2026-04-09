@@ -2,34 +2,64 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Login</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Login - PPL Absensi</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
   <base href="{{ request.script_root }}/">
+  <style>
+    * { font-family: 'Poppins', sans-serif; }
+    body { font-family: 'Poppins', sans-serif; }
+  </style>
 </head>
-<body class="flex items-center justify-center min-h-screen bg-gray-100 p-4">
+<body class="flex items-center justify-center min-h-screen bg-gradient-to-br from-green-50 via-emerald-50 to-yellow-50 p-4">
 
   <!-- Toast Container -->
   <div id="toast-container" class="fixed bottom-5 left-1/2 transform -translate-x-1/2 z-50 flex flex-col gap-2 w-[90%] max-w-md"></div>
 
-  <form id="loginForm" method="POST" class="bg-white p-6 rounded-2xl shadow-lg w-full max-w-sm space-y-4">
-    <h2 class="text-2xl font-bold text-center text-blue-700">Login</h2>
+  <div class="w-full max-w-sm">
+    <!-- Logo/Header -->
+    <div class="text-center mb-6">
+      <div class="w-16 h-16 bg-gradient-to-br from-green-400 to-green-600 rounded-2xl flex items-center justify-center mx-auto mb-3 shadow-lg">
+        <i class="fas fa-leaf text-white text-2xl"></i>
+      </div>
+      <h1 class="text-2xl font-bold text-emerald-800">PPL Absensi</h1>
+      <p class="text-sm text-emerald-600">Sistem Laporan Penyuluh Pertanian</p>
+    </div>
 
-    <input name="username" placeholder="Username" class="w-full border p-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" required>
-    <input name="password" type="password" placeholder="Password" class="w-full border p-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" required>
+    <form id="loginForm" method="POST" class="bg-white p-6 rounded-3xl shadow-xl w-full space-y-4 border-2 border-emerald-100">
+      <h2 class="text-xl font-bold text-center text-gray-800">Login</h2>
 
-    <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold p-3 rounded-xl transition-all">
-      Login
-    </button>
-  </form>
+      <div>
+        <label class="block text-xs font-medium text-gray-600 mb-1">Username</label>
+        <input name="username" placeholder="Masukkan username" 
+               class="w-full border-2 border-gray-200 p-3 rounded-xl focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 transition-all text-base"
+               required autocomplete="username">
+      </div>
+
+      <div>
+        <label class="block text-xs font-medium text-gray-600 mb-1">Password</label>
+        <input name="password" type="password" placeholder="Masukkan password" 
+               class="w-full border-2 border-gray-200 p-3 rounded-xl focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 transition-all text-base"
+               required autocomplete="current-password">
+      </div>
+
+      <button type="submit" class="w-full bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-600 hover:to-green-700 text-white font-semibold p-3 rounded-xl transition-all shadow-lg active:scale-95">
+        Login
+      </button>
+    </form>
+
+    <p class="text-center text-xs text-gray-400 mt-6">
+      &copy; 2026 PPL Absensi
+    </p>
+  </div>
 
 <script>
-// TOAST MULTI
 function showToast(msg, success=true){
   const container = document.getElementById("toast-container");
   const toast = document.createElement("div");
   toast.innerText = msg;
-  toast.className = `text-white px-4 py-2 rounded-xl shadow-md opacity-0 transform translate-y-12 transition-all ${success ? 'bg-green-600' : 'bg-red-600'}`;
+  toast.className = `text-white px-4 py-3 rounded-xl shadow-lg opacity-0 transform translate-y-12 transition-all ${success ? 'bg-green-600' : 'bg-red-600'}`;
   container.appendChild(toast);
 
   setTimeout(()=>{
@@ -44,7 +74,6 @@ function showToast(msg, success=true){
   }, 4000);
 }
 
-// Optional: AJAX login dengan toast error (tanpa reload)
 document.getElementById("loginForm").onsubmit = async function(e){
   e.preventDefault();
   const form = e.target;
