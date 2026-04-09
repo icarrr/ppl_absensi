@@ -9,6 +9,7 @@ from datetime import datetime
 from io import BytesIO
 from zoneinfo import ZoneInfo
 
+import requests
 from flask import (Flask, abort, jsonify, redirect, render_template, request,
                    send_file, send_from_directory, session, url_for)
 from PIL import Image as PILImage
@@ -40,6 +41,9 @@ TEXT_COLOR = (255, 255, 255)
 SHADOW_COLOR = (0, 0, 0)
 MARGIN = 30
 LINE_SPACING = 6
+
+# LCS API CONFIG
+LCS_API_BASE = "https://2025.epusluh.id/api/v1"
 
 NAMA_BULAN_ID = {
     1: "Januari",
@@ -77,9 +81,18 @@ def init_db():
         kecamatan TEXT,
         kabupaten TEXT,
         provinsi TEXT,
-        role TEXT DEFAULT 'user'
+        role TEXT DEFAULT 'user',
+        epusluh_username TEXT,
+        epusluh_password TEXT
     )
     """)
+
+    c.execute("PRAGMA table_info(users)")
+    columns = [col[1] for col in c.fetchall()]
+    if "epusluh_username" not in columns:
+        c.execute("ALTER TABLE users ADD COLUMN epusluh_username TEXT")
+    if "epusluh_password" not in columns:
+        c.execute("ALTER TABLE users ADD COLUMN epusluh_password TEXT")
 
     c.execute("""
     CREATE TABLE IF NOT EXISTS absensi (
@@ -99,6 +112,20 @@ def init_db():
         foto_path TEXT,
         uraian TEXT,
         hasil TEXT
+    )
+    """)
+
+    c.execute("""
+    CREATE TABLE IF NOT EXISTS lcs_reports (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER,
+        lcs_id TEXT,
+        content_title TEXT,
+        timestamp TEXT,
+        evidence_like_path TEXT,
+        evidence_comment_path TEXT,
+        evidence_share_path TEXT,
+        epusluh_response TEXT
     )
     """)
 
@@ -251,6 +278,110 @@ def extract_waktu(ts):
 
 
 # =====================
+# LCS HELPER
+# =====================
+def lcs_login(epusluh_username, epusluh_password):
+    """Login ke epusluh dan ambil token"""
+    if not epusluh_username or not epusluh_password:
+        print("LCS Login error: Username or password not set")
+        return None
+    try:
+        resp = requests.post(
+            f"{LCS_API_BASE}/auth/login",
+            json={"username": epusluh_username, "password": epusluh_password},
+            headers={
+                "content-type": "application/json",
+                "origin": "https://dev.epusluh.id",
+                "referer": "https://dev.epusluh.id/",
+                "user-agent": "Mozilla/5.0"
+            },
+            timeout=30
+        )
+        data = resp.json()
+        token = data.get("data", {}).get("token")
+        if data.get("status") is True and token:
+            return token
+    except Exception as e:
+        print(f"LCS Login error: {e}")
+    return None
+
+
+def lcs_upload(token, lcs_id, like_path, comment_path, share_path):
+    """Upload evidence ke epusluh"""
+    try:
+        with open(like_path, "rb") as fl, \
+             open(comment_path, "rb") as fc, \
+             open(share_path, "rb") as fs:
+            files = {
+                "evidence_like_path": fl,
+                "evidence_comment_path": fc,
+                "evidence_share_path": fs
+            }
+            data = {"_method": "PUT"}
+            headers = {
+                "authorization": f"Bearer {token}",
+                "accept": "application/json, text/plain, */*"
+            }
+
+            resp = requests.post(
+                f"{LCS_API_BASE}/lcs/{lcs_id}",
+                data=data,
+                files=files,
+                headers=headers,
+                timeout=60
+            )
+            print(f"LCS Upload HTTP: {resp.status_code}, Response: {resp.text}")
+            return resp.status_code, resp.text
+    except Exception as e:
+        print(f"LCS Upload error: {e}")
+        return 500, str(e)
+
+
+def get_available_lcs_ids(token):
+    """Ambil daftar LCS yang belum diupload"""
+    try:
+        resp = requests.get(
+            f"{LCS_API_BASE}/lcs?url=%2Flcs&page=1&per_page=50",
+            headers={"authorization": f"Bearer {token}"},
+            timeout=30
+        )
+        data = resp.json()
+        ids = [item["id"] for item in data.get("data", []) if item.get("reports_count") == 1]
+        return ids
+    except Exception as e:
+        print(f"Get LCS IDs error: {e}")
+        return []
+
+
+def get_available_lcs_data(token):
+    """Ambil daftar LCS yang belum diupload dengan detail"""
+    try:
+        resp = requests.get(
+            f"{LCS_API_BASE}/lcs?url=%2Flcs&page=1&per_page=50",
+            headers={"authorization": f"Bearer {token}"},
+            timeout=30
+        )
+        data = resp.json()
+        result = []
+        
+        for item in data.get("data", []):
+            if item.get("reports_count") == 1:
+                title = item.get("title", "")
+                import re
+                title = re.sub(r'^\d+\s*\(', '(', title)
+                result.append({
+                    "id": item.get("id"),
+                    "title": title,
+                    "link": item.get("link", "")
+                })
+        
+        return result
+    except Exception as e:
+        print(f"Get LCS Data error: {e}")
+        return []
+
+
+# =====================
 # ROUTES
 # =====================
 @app.route("/set-coordinate", methods=["POST"])
@@ -316,7 +447,7 @@ def login():
         conn = sqlite3.connect(DB_PATH)
         c = conn.cursor()
         c.execute("""
-            SELECT id, nama, instansi, desa, kecamatan, kabupaten, provinsi, role
+            SELECT id, nama, instansi, desa, kecamatan, kabupaten, provinsi, role, nip
             FROM users WHERE username=? AND password=?
         """, (username, password))
         user = c.fetchone()
@@ -333,7 +464,8 @@ def login():
             "kecamatan": user[4],
             "kabupaten": user[5],
             "provinsi": user[6],
-            "role": user[7]
+            "role": user[7],
+            "nip": user[8]
         }
 
         return redirect(url_for("dashboard"))
@@ -615,6 +747,96 @@ def delete_kegiatan(kegiatan_id):
     return redirect(url_for("admin_kegiatan"))
 
 
+@app.route("/admin/users")
+def admin_users():
+    admin_only()
+
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    c.execute("""
+        SELECT id, username, nama, nip, instansi, desa, kecamatan, kabupaten, provinsi, role, 
+               epusluh_username, epusluh_password
+        FROM users
+        ORDER BY id ASC
+    """)
+    rows = c.fetchall()
+    conn.close()
+
+    return render_template("admin_users.html", rows=rows)
+
+
+@app.route("/admin/users/add", methods=["POST"])
+def admin_users_add():
+    admin_only()
+
+    username = request.form.get("username")
+    password = request.form.get("password")
+    nama = request.form.get("nama")
+    nip = request.form.get("nip", "")
+    instansi = request.form.get("instansi", "")
+    desa = request.form.get("desa", "")
+    kecamatan = request.form.get("kecamatan", "")
+    kabupaten = request.form.get("kabupaten", "")
+    provinsi = request.form.get("provinsi", "")
+    role = request.form.get("role", "user")
+    epusluh_username = request.form.get("epusluh_username", "")
+    epusluh_password = request.form.get("epusluh_password", "")
+
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    try:
+        c.execute("""
+            INSERT INTO users (username, password, nama, nip, instansi, desa, kecamatan, kabupaten, provinsi, role, epusluh_username, epusluh_password)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (username, password, nama, nip, instansi, desa, kecamatan, kabupaten, provinsi, role, epusluh_username, epusluh_password))
+        conn.commit()
+    except:
+        pass
+    conn.close()
+
+    return redirect(url_for("admin_users"))
+
+
+@app.route("/admin/users/edit/<int:user_id>", methods=["POST"])
+def admin_users_edit(user_id):
+    admin_only()
+
+    nama = request.form.get("nama")
+    nip = request.form.get("nip", "")
+    instansi = request.form.get("instansi", "")
+    desa = request.form.get("desa", "")
+    kecamatan = request.form.get("kecamatan", "")
+    kabupaten = request.form.get("kabupaten", "")
+    provinsi = request.form.get("provinsi", "")
+    role = request.form.get("role", "user")
+    epusluh_username = request.form.get("epusluh_username", "")
+    epusluh_password = request.form.get("epusluh_password", "")
+
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    c.execute("""
+        UPDATE users SET nama=?, nip=?, instansi=?, desa=?, kecamatan=?, kabupaten=?, provinsi=?, role=?, epusluh_username=?, epusluh_password=?
+        WHERE id=?
+    """, (nama, nip, instansi, desa, kecamatan, kabupaten, provinsi, role, epusluh_username, epusluh_password, user_id))
+    conn.commit()
+    conn.close()
+
+    return redirect(url_for("admin_users"))
+
+
+@app.route("/admin/users/delete/<int:user_id>", methods=["POST"])
+def admin_users_delete(user_id):
+    admin_only()
+
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    c.execute("DELETE FROM users WHERE id=?", (user_id,))
+    conn.commit()
+    conn.close()
+
+    return redirect(url_for("admin_users"))
+
+
 @app.route("/check-today")
 def check_today():
     if "user" not in session:
@@ -875,7 +1097,7 @@ def export_absensi_bulanan():
 
             if is_kamis:
                 uraian_base += f"<br/>• Diskusi rutin di {user.get('instansi','-')}"
-                hasil_base += f"<br/>• Telah mengikuti diskusi rutin di {user.get('instansi','-')}"
+                hasil_base += f"<br/>• Mengikuti diskusi rutin di {user.get('instansi','-')}"
 
             if absen["datang"]["waktu"] != "-":
                 absen["datang"]["uraian"] = uraian_base
@@ -1147,6 +1369,264 @@ def export():
     output.seek(0)
     return send_file(output, mimetype="text/csv",
                      as_attachment=True, download_name="absensi.csv")
+
+
+# =====================
+# LCS ROUTES
+# =====================
+@app.route("/lcs", methods=["GET", "POST"])
+def lcs_upload_page():
+    if "user" not in session:
+        return redirect(url_for("login"))
+
+    user = session["user"]
+
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    c.execute("SELECT epusluh_username, epusluh_password FROM users WHERE id=?", (user["id"],))
+    user_creds = c.fetchone()
+    conn.close()
+
+    epusluh_username = user_creds[0] if user_creds else None
+    epusluh_password = user_creds[1] if user_creds else None
+
+    available_lcs = []
+    submitted_lcs_ids = []
+    token = lcs_login(epusluh_username, epusluh_password)
+    if token:
+        available_lcs = get_available_lcs_data(token)
+
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        c.execute("SELECT lcs_id FROM lcs_reports WHERE user_id=?", (user["id"],))
+        submitted_lcs_ids = [row[0] for row in c.fetchall()]
+        conn.close()
+
+    if request.method == "POST":
+        lcs_id = request.form.get("lcs_id")
+        content_title = request.form.get("content_title")
+
+        if "evidence_like" not in request.files or \
+           "evidence_comment" not in request.files or \
+           "evidence_share" not in request.files:
+            return "Semua evidence (LIKE, COMMENT, SHARE) wajib diisi", 400
+
+        timestamp = datetime.now(ZoneInfo("Asia/Makassar"))
+
+        like_file = request.files["evidence_like"]
+        comment_file = request.files["evidence_comment"]
+        share_file = request.files["evidence_share"]
+
+        like_filename = f"{timestamp.strftime('%Y%m%d%H%M%S')}_lcs_like_{user['id']}.jpg"
+        comment_filename = f"{timestamp.strftime('%Y%m%d%H%M%S')}_lcs_comment_{user['id']}.jpg"
+        share_filename = f"{timestamp.strftime('%Y%m%d%H%M%S')}_lcs_share_{user['id']}.jpg"
+
+        like_path = os.path.join(UPLOAD_DIR, like_filename)
+        comment_path = os.path.join(UPLOAD_DIR, comment_filename)
+        share_path = os.path.join(UPLOAD_DIR, share_filename)
+
+        like_file.save(like_path)
+        comment_file.save(comment_path)
+        share_file.save(share_path)
+
+        if not token:
+            token = lcs_login(epusluh_username, epusluh_password)
+        if not token:
+            return "Gagal login ke epusluh", 500
+
+        status_code, response_text = lcs_upload(token, lcs_id, like_path, comment_path, share_path)
+
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        c.execute("""
+            INSERT INTO lcs_reports 
+            (user_id, lcs_id, content_title, timestamp, evidence_like_path, 
+             evidence_comment_path, evidence_share_path, epusluh_response)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, (user["id"], lcs_id, content_title, timestamp.strftime("%Y-%m-%d %H:%M:%S"),
+              like_path, comment_path, share_path, response_text))
+        conn.commit()
+        conn.close()
+
+        if status_code in (200, 201):
+            return redirect(url_for("lcs_upload_page"))
+        else:
+            return f"Gagal upload ke epusluh (HTTP {status_code})", 500
+
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    c.execute("""
+        SELECT lcs_id, content_title, timestamp, 
+               evidence_like_path, evidence_comment_path, evidence_share_path
+        FROM lcs_reports
+        WHERE user_id = ?
+        ORDER BY timestamp DESC
+    """, (user["id"],))
+    rows = c.fetchall()
+    conn.close()
+
+    return render_template("lcs.html", rows=rows, available_lcs=available_lcs, submitted_lcs_ids=submitted_lcs_ids)
+
+
+@app.route("/lcs/download-report", methods=["GET", "POST"])
+def lcs_download_report():
+    if "user" not in session:
+        return redirect(url_for("login"))
+
+    user = session["user"]
+    now = datetime.now(ZoneInfo("Asia/Makassar"))
+
+    if request.method == "POST":
+        bulan = int(request.form.get("bulan"))
+        tahun = int(request.form.get("tahun"))
+
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        
+        c.execute("""
+            SELECT lcs_id, content_title, timestamp,
+                   evidence_like_path, evidence_comment_path, evidence_share_path
+            FROM lcs_reports
+            WHERE user_id = ?
+            AND strftime('%m', timestamp) = ?
+            AND strftime('%Y', timestamp) = ?
+            ORDER BY timestamp ASC
+        """, (user["id"], f"{bulan:02d}", str(tahun)))
+        rows = c.fetchall()
+        
+        c.execute("SELECT nip FROM users WHERE id=?", (user["id"],))
+        user_nip = c.fetchone()[0] or "-"
+        conn.close()
+
+        if not rows:
+            return "Belum ada data LCS untuk bulan ini", 400
+
+        buffer = io.BytesIO()
+        from reportlab.lib.pagesizes import A4
+        page_width, page_height = A4
+        margin = page_width * 0.05
+        doc = SimpleDocTemplate(buffer, pagesize=A4, topMargin=25, bottomMargin=25, leftMargin=margin, rightMargin=margin)
+
+        elements = []
+
+        style_title = ParagraphStyle("title", fontSize=12, alignment=TA_CENTER, leading=14, fontName="Helvetica-Bold")
+        style_subtitle = ParagraphStyle("subtitle", fontSize=11, alignment=TA_CENTER, leading=12)
+        style_info = ParagraphStyle("info", fontSize=10, leading=12)
+        style_info_right = ParagraphStyle("info_right", fontSize=10, alignment=TA_RIGHT, leading=12)
+        style_center = ParagraphStyle("center", fontSize=9, alignment=TA_CENTER, leading=10)
+        style_center_bold = ParagraphStyle("center_bold", fontSize=9, alignment=TA_CENTER, leading=10, fontName="Helvetica-Bold")
+        style_cell = ParagraphStyle("cell", fontSize=9, leading=10)
+        style_cell_wrap = ParagraphStyle("cell_wrap", fontSize=8, leading=10)
+        style_th = ParagraphStyle("th", fontSize=9, fontName="Helvetica-Bold", leading=10)
+
+        nama_bulan = NAMA_BULAN_ID.get(bulan, str(bulan))
+
+        elements.append(Paragraph(f"LAPORAN PENDERASAN INFORMASI DAN PEMBANGUNAN PERTANIAN<br/>PENYULUH PERTANIAN TAHUN {tahun}", style_title))
+        elements.append(Spacer(1, 3))
+        elements.append(Spacer(1, 10))
+
+        info_data = [
+            [Paragraph("<b>PERIODE</b>", style_info), Paragraph(":", style_info), Paragraph(f"BULAN {nama_bulan.upper()}", style_info)],
+            [Paragraph("<b>Nama Penyuluh</b>", style_info), Paragraph(":", style_info), Paragraph(f"{user.get('nama', '-').upper()}", style_info)],
+            [Paragraph("<b>NIP</b>", style_info), Paragraph(":", style_info), Paragraph(f"{user_nip}", style_info)],
+            [Paragraph("<b>Wilayah Kerja</b>", style_info), Paragraph(":", style_info), Paragraph(f"Desa {user.get('desa', '-')}", style_info)],
+            [Paragraph("<b>Provinsi</b>", style_info), Paragraph(":", style_info), Paragraph(f"{user.get('provinsi', '-')}", style_info)],
+            [Paragraph("<b>Kabupaten</b>", style_info), Paragraph(":", style_info), Paragraph(f"{user.get('kabupaten', '-')}", style_info)],
+            [Paragraph("<b>Kecamatan</b>", style_info), Paragraph(":", style_info), Paragraph(f"{user.get('kecamatan', '-')}", style_info)],
+            [Paragraph("<b>BPP</b>", style_info), Paragraph(":", style_info), Paragraph(f"{user.get('instansi', '-')}", style_info)],
+        ]
+
+        info_table = Table(info_data, colWidths=[90, 15, doc.width - 125])
+        info_table.setStyle(TableStyle([
+            ('ALIGN', (0,0), (-1,-1), 'LEFT'),
+            ('VALIGN', (0,0), (-1,-1), 'TOP'),
+            ('FONTSIZE', (0,0), (-1,-1), 10),
+            ('TOPPADDING', (0,0), (-1,-1), 2),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 2),
+        ]))
+
+        elements.append(info_table)
+        elements.append(Spacer(1, 15))
+
+        table_data = [
+            [Paragraph("No", style_th), Paragraph("Judul Kontent", style_th), Paragraph("Tanggal", style_th), Paragraph("LIKE", style_th), Paragraph("COMMENT", style_th), Paragraph("SHARE", style_th)]
+        ]
+
+        for i, row in enumerate(rows, 1):
+            lcs_id, content_title, timestamp, like_path, comment_path, share_path = row
+            like_img = make_pdf_image(like_path) if like_path and os.path.exists(like_path) else Paragraph("-", style_cell)
+            comment_img = make_pdf_image(comment_path) if comment_path and os.path.exists(comment_path) else Paragraph("-", style_cell)
+            share_img = make_pdf_image(share_path) if share_path and os.path.exists(share_path) else Paragraph("-", style_cell)
+
+            title_cell = Paragraph(content_title or "-", style_cell_wrap)
+
+            table_data.append([
+                str(i),
+                title_cell,
+                timestamp.split(" ")[0],
+                like_img,
+                comment_img,
+                share_img
+            ])
+
+        col_widths = [0.05, 0.32, 0.10, 0.17, 0.17, 0.17]
+        table = Table(table_data, colWidths=[doc.width * w for w in col_widths])
+        table.setStyle(TableStyle([
+            ('GRID', (0,0), (-1,-1), 0.5, colors.black),
+            ('ALIGN', (0,0), (-1,-1), 'CENTER'),
+            ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
+            ('BACKGROUND', (0,0), (-1,0), colors.Color(0.85, 0.85, 0.85)),
+            ('FONTSIZE', (0,0), (-1,-1), 9),
+            ('TOPPADDING', (0,0), (-1,-1), 4),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 4),
+        ]))
+
+        elements.append(table)
+        elements.append(Spacer(1, 20))
+
+        tgl_cetak = now.strftime("%d %B %Y")
+        elements.append(Paragraph(f"{user.get('kabupaten', '-').title()}, {tgl_cetak}", style_info_right))
+        elements.append(Spacer(1, 20))
+
+        ttd_table_data = [
+            [Paragraph("<b>Mengetahui</b>", style_center), "", ""],
+            [Paragraph("KELSI Prov. Sulawesi Barat", style_center), Paragraph("KATIMKER Kab. Polewali Mandar", style_center), Paragraph("Penyuluh Pertanian", style_center)],
+            ["", "", ""],
+            ["", "", ""],
+            ["", "", ""],
+            [Paragraph("<b><u>SAFARUDDIN, SP</u></b>", style_center), Paragraph("<b><u>A. MUKMIN, SP</u></b>", style_center), Paragraph(f"<b><u>{user.get('nama', '-').upper()}</u></b>", style_center)],
+            [Paragraph("NIP. 197504292014021002", style_center), Paragraph("NIP. 197501022007011010", style_center), Paragraph(f"NIP. {user_nip}", style_center)],
+        ]
+
+        ttd_table = Table(ttd_table_data, colWidths=[doc.width/3, doc.width/3, doc.width/3])
+        ttd_table.setStyle(TableStyle([
+            ('SPAN', (0,0), (2,0)),
+            ('ALIGN', (0,0), (-1,-1), 'CENTER'),
+            ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
+            ('FONTSIZE', (0,0), (-1,-1), 9),
+            ('TOPPADDING', (0,0), (-1,-1), 4),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 4),
+        ]))
+
+        elements.append(ttd_table)
+        doc.build(elements)
+        buffer.seek(0)
+
+        uid = uuid.uuid4().hex[:12]
+        filename = f"lcs_report_{user['nama']}_{tahun}_{bulan:02d}_{uid}.pdf"
+        return send_file(buffer, as_attachment=True, download_name=filename, mimetype="application/pdf")
+
+    return render_template("lcs_download.html", now=now)
+
+
+def make_pdf_image(img_path):
+    if not img_path or not os.path.exists(img_path):
+        return Paragraph("-", getSampleStyleSheet()["Normal"])
+    try:
+        img_buffer = compress_image_for_pdf(img_path, max_size=(400, 400), quality=60)
+        return RLImage(img_buffer, width=80, height=80)
+    except:
+        return Paragraph("-", getSampleStyleSheet()["Normal"])
 
 
 if __name__ == "__main__":

@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Unduh LCS Report</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <base href="{{ request.script_root }}/">
+</head>
+
+<body class="bg-gradient-to-br from-blue-100 via-white to-blue-50 min-h-screen p-6">
+  <div class="max-w-md mx-auto">
+    <div class="bg-white rounded-3xl shadow-2xl p-8">
+      <div class="flex justify-between items-center mb-6">
+        <h2 class="text-2xl font-bold text-blue-700">Unduh LCS Report</h2>
+        <a href="{{ url_for('lcs_upload_page') }}" class="text-blue-600 hover:underline">← Kembali</a>
+      </div>
+
+      <form method="POST" class="space-y-6">
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Tahun</label>
+          <select name="tahun" class="w-full px-4 py-2 border rounded-xl focus:ring-2 focus:ring-blue-500">
+            <option value="2025">2025</option>
+            <option value="2026" selected>2026</option>
+            <option value="2027">2027</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Bulan</label>
+          <select name="bulan" class="w-full px-4 py-2 border rounded-xl focus:ring-2 focus:ring-blue-500">
+            <option value="1">Januari</option>
+            <option value="2">Februari</option>
+            <option value="3">Maret</option>
+            <option value="4">April</option>
+            <option value="5">Mei</option>
+            <option value="6">Juni</option>
+            <option value="7">Juli</option>
+            <option value="8">Agustus</option>
+            <option value="9">September</option>
+            <option value="10">Oktober</option>
+            <option value="11">November</option>
+            <option value="12">Desember</option>
+          </select>
+        </div>
+
+        <button type="submit" 
+                class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl transition">
+          Download PDF
+        </button>
+      </form>
+    </div>
+  </div>
+</body>
+</html>

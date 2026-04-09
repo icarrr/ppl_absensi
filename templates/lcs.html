@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LCS Upload</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <base href="{{ request.script_root }}/">
+</head>
+
+<body class="bg-gradient-to-br from-blue-100 via-white to-blue-50 min-h-screen p-6">
+  <div class="max-w-4xl mx-auto">
+    <div class="bg-white rounded-3xl shadow-2xl p-8">
+      <div class="flex justify-between items-center mb-6">
+        <h2 class="text-2xl font-bold text-blue-700">Upload LCS</h2>
+        <a href="{{ url_for('dashboard') }}" class="text-blue-600 hover:underline">← Kembali</a>
+      </div>
+
+      {% if available_lcs %}
+      <div class="mb-6 p-4 bg-yellow-50 border border-yellow-200 rounded-xl">
+        <h3 class="font-bold text-yellow-800 mb-2">Konten LCS yang perlu diupload:</h3>
+        <ul class="space-y-2">
+          {% for lcs in available_lcs %}
+          {% set is_submitted = lcs.id|string in submitted_lcs_ids %}
+          <li class="flex items-center justify-between bg-white p-3 rounded-lg shadow-sm {% if is_submitted %}opacity-50{% endif %}">
+            <div>
+              <span class="font-mono font-bold text-blue-600">{{ lcs.id }}</span>
+              <span class="ml-2 text-gray-700">{{ lcs.title }}</span>
+              {% if is_submitted %}
+              <span class="ml-2 text-green-600 text-xs font-bold">(Sudah diupload)</span>
+              {% endif %}
+            </div>
+            <div class="flex gap-2">
+              {% if lcs.link %}
+              <a href="{{ lcs.link }}" target="_blank" class="bg-green-500 hover:bg-green-600 text-white px-3 py-1 rounded-lg text-sm inline-block">
+                Buka
+              </a>
+              {% endif %}
+              <button type="button" class="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded-lg text-sm"
+                      data-id="{{ lcs.id }}" data-title="{{ lcs.title|e }}" onclick="selectLcs(this)"
+                      {% if is_submitted %}disabled style="background-color: gray; cursor: not-allowed;"{% endif %}>
+                {% if is_submitted %}Terupload{% else %}Pilih{% endif %}
+              </button>
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% else %}
+      <div class="mb-6 p-4 bg-gray-100 border border-gray-300 rounded-xl">
+        <p class="text-gray-600">Tidak ada konten LCS yang perlu diupload dari epusluh.</p>
+      </div>
+      {% endif %}
+
+      <form method="POST" enctype="multipart/form-data" class="space-y-6" {% if not available_lcs %}onsubmit="return false"{% endif %}>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">LCS ID</label>
+            <input type="text" name="lcs_id" id="lcs_id" required readonly
+                   class="w-full px-4 py-2 border rounded-xl bg-gray-100"
+                   {% if not available_lcs %}disabled{% endif %}>
+          </div>
+
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Content Title</label>
+            <input type="text" name="content_title" id="content_title" required readonly
+                   class="w-full px-4 py-2 border rounded-xl bg-gray-100"
+                   {% if not available_lcs %}disabled{% endif %}>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Evidence LIKE</label>
+            <input type="file" name="evidence_like" accept="image/*" {% if not available_lcs %}disabled{% endif %}
+                   class="w-full border rounded-xl p-2">
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Evidence COMMENT</label>
+            <input type="file" name="evidence_comment" accept="image/*" {% if not available_lcs %}disabled{% endif %}
+                   class="w-full border rounded-xl p-2">
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Evidence SHARE</label>
+            <input type="file" name="evidence_share" accept="image/*" {% if not available_lcs %}disabled{% endif %}
+                   class="w-full border rounded-xl p-2">
+          </div>
+        </div>
+
+        <button type="submit" 
+                class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl transition"
+                {% if not available_lcs %}disabled{% endif %}>
+          {% if available_lcs %}Upload LCS{% else %}Tidak ada LCS untuk diupload{% endif %}
+        </button>
+      </form>
+
+      <div class="mt-8">
+        <h3 class="text-lg font-bold text-gray-700 mb-4">Riwayat Upload LCS</h3>
+        {% if rows %}
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead class="bg-gray-100">
+              <tr>
+                <th class="px-4 py-2 text-left">LCS ID</th>
+                <th class="px-4 py-2 text-left">Content Title</th>
+                <th class="px-4 py-2 text-left">Tanggal</th>
+                <th class="px-4 py-2 text-center">Evidence</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in rows %}
+              <tr class="border-b">
+                <td class="px-4 py-2">{{ row[0] }}</td>
+                <td class="px-4 py-2">{{ row[1] }}</td>
+                <td class="px-4 py-2">{{ row[2] }}</td>
+                <td class="px-4 py-2 text-center space-x-2">
+                  {% if row[3] %}<a href="/photos/{{ row[3].split('/')[-1] }}" target="_blank" class="text-blue-600">LIKE</a>{% endif %}
+                  {% if row[4] %}<a href="/photos/{{ row[4].split('/')[-1] }}" target="_blank" class="text-green-600">COMMENT</a>{% endif %}
+                  {% if row[5] %}<a href="/photos/{{ row[5].split('/')[-1] }}" target="_blank" class="text-purple-600">SHARE</a>{% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <p class="text-gray-500">Belum ada data upload LCS.</p>
+        {% endif %}
+      </div>
+
+      <div class="mt-6 pt-6 border-t">
+        <a href="{{ url_for('lcs_download_report') }}" 
+           class="inline-block bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-xl">
+          Unduh Report Bulanan
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  function selectLcs(btn) {
+    document.getElementById('lcs_id').value = btn.dataset.id;
+    document.getElementById('content_title').value = decodeURIComponent(btn.dataset.title);
+  }
+  </script>
+</body>
+</html>
