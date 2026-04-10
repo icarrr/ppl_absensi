@@ -9,6 +9,7 @@
 </head>
 
 <body class="bg-gradient-to-br from-blue-100 via-white to-blue-50 min-h-screen p-6">
+  <div id="toast-container" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-[95%] max-w-md"></div>
   <div class="max-w-4xl mx-auto">
     <div class="bg-white rounded-3xl shadow-2xl p-8">
       <div class="flex justify-between items-center mb-6">
@@ -25,7 +26,7 @@
       </div>
 
       <div id="pending-list" class="mb-6">
-        <div class="text-center text-gray-500 py-4">Klik "Import API" atau "Import JSON" untuk memuat konten LCS</div>
+        <div class="text-center text-gray-500 py-4">⏳ Memuat data LCS...</div>
       </div>
 
       <!-- Import Modal -->
@@ -40,80 +41,49 @@
         </div>
       </div>
 
-      <!-- Reupload Modal -->
-      <div id="reuploadModal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50">
-        <div class="bg-white rounded-2xl p-6 w-full max-w-lg">
-          <h3 class="text-xl font-bold mb-4 text-orange-600">Upload Ulang LCS</h3>
-          <p id="reuploadInfo" class="text-sm text-gray-600 mb-4"></p>
-          <form id="reuploadForm" method="POST" enctype="multipart/form-data" class="space-y-4">
-            <input type="hidden" name="reupload_lcs_id" id="reupload_lcs_id">
-            <input type="hidden" name="reupload_content_title" id="reupload_content_title">
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">Evidence LIKE Baru</label>
-              <input type="file" name="evidence_like" accept="image/*" required class="w-full border rounded-xl p-2">
-            </div>
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">Evidence COMMENT Baru</label>
-              <input type="file" name="evidence_comment" accept="image/*" required class="w-full border rounded-xl p-2">
-            </div>
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">Evidence SHARE Baru</label>
-              <input type="file" name="evidence_share" accept="image/*" required class="w-full border rounded-xl p-2">
-            </div>
-            <div class="flex justify-end gap-2">
-              <button type="button" onclick="closeReuploadModal()" class="px-4 py-2 bg-gray-300 rounded">Batal</button>
-              <button type="submit" class="px-4 py-2 bg-orange-600 text-white rounded">Upload Ulang</button>
-            </div>
-          </form>
-        </div>
-      </div>
-
-      <form method="POST" enctype="multipart/form-data" class="space-y-6" {% if not available_lcs %}onsubmit="return false"{% endif %}>
+      <form method="POST" enctype="multipart/form-data" class="space-y-6" id="lcsForm" onsubmit="handleLcsSubmit(event)">
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">LCS ID</label>
             <input type="text" name="lcs_id" id="lcs_id" required readonly
-                   class="w-full px-4 py-2 border rounded-xl bg-gray-100"
-                   {% if not available_lcs %}disabled{% endif %}>
+                   class="w-full px-4 py-2 border rounded-xl bg-gray-100">
           </div>
 
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">Content Title</label>
             <input type="text" name="content_title" id="content_title" required readonly
-                   class="w-full px-4 py-2 border rounded-xl bg-gray-100"
-                   {% if not available_lcs %}disabled{% endif %}>
+                   class="w-full px-4 py-2 border rounded-xl bg-gray-100">
           </div>
 
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">Tanggal (Opsional)</label>
             <input type="date" name="custom_date" id="custom_date"
-                   class="w-full px-4 py-2 border rounded-xl"
-                   {% if not available_lcs %}disabled{% endif %}>
+                   class="w-full px-4 py-2 border rounded-xl">
           </div>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">Evidence LIKE</label>
-            <input type="file" name="evidence_like" accept="image/*" {% if not available_lcs %}disabled{% endif %}
-                   class="w-full border rounded-xl p-2">
+            <input type="file" name="evidence_like" accept="image/*" id="evidence_like"
+                   class="w-full border rounded-xl p-2" disabled>
           </div>
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">Evidence COMMENT</label>
-            <input type="file" name="evidence_comment" accept="image/*" {% if not available_lcs %}disabled{% endif %}
-                   class="w-full border rounded-xl p-2">
+            <input type="file" name="evidence_comment" accept="image/*" id="evidence_comment"
+                   class="w-full border rounded-xl p-2" disabled>
           </div>
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">Evidence SHARE</label>
-            <input type="file" name="evidence_share" accept="image/*" {% if not available_lcs %}disabled{% endif %}
-                   class="w-full border rounded-xl p-2">
+            <input type="file" name="evidence_share" accept="image/*" id="evidence_share"
+                   class="w-full border rounded-xl p-2" disabled>
           </div>
         </div>
 
         <button type="submit" 
                 class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl transition"
-                {% if not available_lcs %}disabled{% endif %}>
-          {% if available_lcs %}Upload LCS{% else %}Tidak ada LCS untuk diupload{% endif %}
+                id="submitBtn" disabled>
+          Pilih LCS dulu untuk upload
         </button>
       </form>
 
@@ -143,9 +113,9 @@
                   {% if row[5] %}<a href="/photos/{{ row[5].split('/')[-1] }}" target="_blank" class="text-purple-600">SHARE</a>{% endif %}
                 </td>
                 <td class="px-4 py-2 text-center">
-                  <button onclick="showReuploadModal('{{ row[0] }}', '{{ row[1] }}')" 
-                          class="text-orange-600 hover:text-orange-800 text-sm font-medium">
-                    🔄 Upload Ulang
+                  <button onclick="deleteLcs('{{ row[0] }}', '{{ row[1] }}')" 
+                          class="text-red-600 hover:text-red-800 text-sm font-medium">
+                    🗑️ Hapus
                   </button>
                 </td>
               </tr>
@@ -172,14 +142,35 @@
     try {
       const res = await fetch("/lcs/import-pending", { method: "POST" });
       const data = await res.json();
-      if (data.success) {
-        loadPending();
-        alert(data.message);
+      loadPending();
+    } catch (err) {
+      loadPending();
+    }
+  }
+
+  async function handleLcsSubmit(e) {
+    e.preventDefault();
+    const btn = document.getElementById('submitBtn');
+    btn.disabled = true;
+    btn.innerHTML = '⏳ Mengupload...';
+    
+    const formData = new FormData(e.target);
+    
+    try {
+      const res = await fetch("/lcs", { method: "POST", body: formData });
+      if (res.ok) {
+        showToast("LCS berhasil diupload ✅", true);
+        setTimeout(() => window.location.reload(), 1500);
       } else {
-        alert(data.error || "Gagal import data");
+        const err = await res.text();
+        showToast("Gagal upload: " + err, false);
+        btn.disabled = false;
+        btn.innerText = 'Upload LCS';
       }
     } catch (err) {
-      alert("Error: " + err);
+      showToast("Error: " + err.message, false);
+      btn.disabled = false;
+      btn.innerText = 'Upload LCS';
     }
   }
 
@@ -258,47 +249,62 @@
   }
 
   function selectLcs(btn) {
+    const lcsDate = btn.dataset.date || '';
     document.getElementById('lcs_id').value = btn.dataset.id;
     document.getElementById('content_title').value = decodeURIComponent(btn.dataset.title);
-    if (btn.dataset.date) {
-      document.getElementById('custom_date').value = btn.dataset.date;
+    if (lcsDate) {
+      document.getElementById('custom_date').value = lcsDate;
+    }
+    document.getElementById('evidence_like').disabled = false;
+    document.getElementById('evidence_comment').disabled = false;
+    document.getElementById('evidence_share').disabled = false;
+    document.getElementById('submitBtn').disabled = false;
+    document.getElementById('submitBtn').innerText = 'Upload LCS';
+    
+    const msg = lcsDate 
+      ? `LCS dipilih untuk tanggal ${lcsDate}. Silakan upload bukti LIKE, COMMENT, dan SHARE!`
+      : 'LCS dipilih. Silakan upload bukti LIKE, COMMENT, dan SHARE!';
+    showToast(msg, true);
+  }
+
+  function showToast(msg, success=true){
+    const container = document.getElementById('toast-container') || document.body;
+    const toast = document.createElement('div');
+    toast.className = `px-4 py-3 rounded-xl shadow-lg text-sm font-medium ${
+      success ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-red-100 text-red-800 border border-red-200'
+    }`;
+    toast.innerText = msg;
+    if(document.getElementById('toast-container')){
+      container.appendChild(toast);
+      setTimeout(() => toast.remove(), 4000);
+    } else {
+      alert(msg);
     }
   }
 
-  function showReuploadModal(lcsId, contentTitle) {
-    document.getElementById('reupload_lcs_id').value = lcsId;
-    document.getElementById('reupload_content_title').value = contentTitle;
-    document.getElementById('reuploadInfo').innerHTML = `LCS ID: <strong>${lcsId}</strong><br>Title: <strong>${contentTitle}</strong>`;
-    document.getElementById('reuploadModal').classList.remove('hidden');
-  }
-
-  function closeReuploadModal() {
-    document.getElementById('reuploadModal').classList.add('hidden');
-  }
-
-  document.getElementById('reuploadForm').onsubmit = async (e) => {
-    e.preventDefault();
-    const formData = new FormData(e.target);
-    try {
-      const res = await fetch("/lcs/reupload", {
-        method: "POST",
-        body: formData
-      });
-      const result = await res.json();
-      if (result.success) {
-        alert("Upload ulang berhasil!");
-        closeReuploadModal();
-        window.location.reload();
+  function deleteLcs(lcsId, contentTitle) {
+    if (!confirm(`Hapus LCS ID ${lcsId}? Data akan kembali ke pending dan bisa diupload ulang.`)) {
+      return;
+    }
+    fetch("/lcs/delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ lcs_id: lcsId })
+    })
+    .then(res => res.json())
+    .then(data => {
+      if (data.success) {
+        showToast("LCS berhasil dihapus dan kembali ke pending ✅", true);
+        setTimeout(() => window.location.reload(), 1500);
       } else {
-        alert(result.error || "Gagal upload ulang");
+        showToast(data.error || "Gagal menghapus LCS", false);
       }
-    } catch (err) {
-      alert("Error: " + err);
-    }
-  };
+    })
+    .catch(err => showToast("Error: " + err.message, false));
+  }
 
-  // Auto load on page load
-  loadPending();
+  // Auto load and import from API on page load
+  importPending();
   </script>
 </body>
 </html>

@@ -1443,9 +1443,22 @@ def lcs_upload_page():
            "evidence_share" not in request.files:
             return "Semua evidence (LIKE, COMMENT, SHARE) wajib diisi", 400
 
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        c.execute("SELECT epusluh_username, epusluh_password FROM users WHERE id=?", (user["id"],))
+        user_creds = c.fetchone()
+        conn.close()
+
+        epusluh_username = user_creds[0] if user_creds else None
+        epusluh_password = user_creds[1] if user_creds else None
+
+        token = lcs_login(epusluh_username, epusluh_password)
+        if not token:
+            return "Gagal login ke epusluh", 500
+
         if custom_date:
-            timestamp = datetime.strptime(custom_date, "%Y-%m-%d")
-            timestamp = ZoneInfo("Asia/Makassar").localize(timestamp.replace(hour=12, minute=0, second=0))
+            timestamp = datetime.strptime(custom_date, "%Y-%m-%d").replace(hour=12, minute=0, second=0)
+            timestamp = timestamp.replace(tzinfo=ZoneInfo("Asia/Makassar"))
         else:
             timestamp = datetime.now(ZoneInfo("Asia/Makassar"))
 
@@ -1464,11 +1477,6 @@ def lcs_upload_page():
         like_file.save(like_path)
         comment_file.save(comment_path)
         share_file.save(share_path)
-
-        if not token:
-            token = lcs_login(epusluh_username, epusluh_password)
-        if not token:
-            return "Gagal login ke epusluh", 500
 
         status_code, response_text = lcs_upload(token, lcs_id, like_path, comment_path, share_path)
 
@@ -1504,78 +1512,49 @@ def lcs_upload_page():
         SELECT lcs_id, content_title, link, date
         FROM lcs_pending
         WHERE lcs_id NOT IN (SELECT lcs_id FROM lcs_reports WHERE user_id = ?)
-        ORDER BY date DESC
+        ORDER BY date ASC
     """, (user["id"],))
     pending_rows = c.fetchall()
     conn.close()
 
-    return render_template("lcs.html", rows=rows, pending_rows=pending_rows, submitted_lcs_ids=submitted_lcs_ids)
+    return render_template("lcs.html", rows=rows, pending_rows=pending_rows, submitted_lcs_ids=submitted_lcs_ids, available_lcs=len(pending_rows) > 0)
 
-@app.route("/lcs/reupload", methods=["POST"])
-def lcs_reupload():
+@app.route("/lcs/delete", methods=["POST"])
+def lcs_delete():
     if "user" not in session:
         return jsonify({"success": False, "error": "Unauthorized"}), 401
 
     user = session["user"]
-    lcs_id = request.form.get("reupload_lcs_id")
-    content_title = request.form.get("reupload_content_title")
+    data = request.get_json()
+    lcs_id = data.get("lcs_id")
 
-    if not lcs_id or not content_title:
-        return jsonify({"success": False, "error": "LCS ID dan title wajib diisi"}), 400
-
-    if "evidence_like" not in request.files or \
-       "evidence_comment" not in request.files or \
-       "evidence_share" not in request.files:
-        return jsonify({"success": False, "error": "Semua evidence (LIKE, COMMENT, SHARE) wajib diisi"}), 400
+    if not lcs_id:
+        return jsonify({"success": False, "error": "LCS ID wajib diisi"}), 400
 
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
-    c.execute("SELECT epusluh_username, epusluh_password FROM users WHERE id=?", (user["id"],))
-    user_creds = c.fetchone()
-    conn.close()
-
-    epusluh_username = user_creds[0] if user_creds else None
-    epusluh_password = user_creds[1] if user_creds else None
-
-    timestamp = datetime.now(ZoneInfo("Asia/Makassar"))
-    like_file = request.files["evidence_like"]
-    comment_file = request.files["evidence_comment"]
-    share_file = request.files["evidence_share"]
-
-    like_filename = f"{timestamp.strftime('%Y%m%d%H%M%S')}_lcs_like_{user['id']}_reupload.jpg"
-    comment_filename = f"{timestamp.strftime('%Y%m%d%H%M%S')}_lcs_comment_{user['id']}_reupload.jpg"
-    share_filename = f"{timestamp.strftime('%Y%m%d%H%M%S')}_lcs_share_{user['id']}_reupload.jpg"
-
-    like_path = os.path.join(UPLOAD_DIR, like_filename)
-    comment_path = os.path.join(UPLOAD_DIR, comment_filename)
-    share_path = os.path.join(UPLOAD_DIR, share_filename)
-
-    like_file.save(like_path)
-    comment_file.save(comment_path)
-    share_file.save(share_path)
-
-    token = lcs_login(epusluh_username, epusluh_password)
-    if not token:
-        return jsonify({"success": False, "error": "Gagal login ke epusluh"}), 500
-
-    status_code, response_text = lcs_upload(token, lcs_id, like_path, comment_path, share_path)
-
-    conn = sqlite3.connect(DB_PATH)
-    c = conn.cursor()
+    
     c.execute("""
-        UPDATE lcs_reports 
-        SET timestamp = ?, evidence_like_path = ?, evidence_comment_path = ?, 
-            evidence_share_path = ?, epusluh_response = ?
+        SELECT evidence_like_path, evidence_comment_path, evidence_share_path
+        FROM lcs_reports
         WHERE user_id = ? AND lcs_id = ?
-    """, (timestamp.strftime("%Y-%m-%d %H:%M:%S"), like_path, comment_path, share_path,
-          response_text, user["id"], lcs_id))
-    conn.commit()
+    """, (user["id"], lcs_id))
+    row = c.fetchone()
+
+    if row:
+        for path in row:
+            if path and os.path.exists(path):
+                try:
+                    os.remove(path)
+                except:
+                    pass
+
+        c.execute("DELETE FROM lcs_reports WHERE user_id = ? AND lcs_id = ?", (user["id"], lcs_id))
+        conn.commit()
+
     conn.close()
 
-    if status_code in (200, 201):
-        return jsonify({"success": True, "message": "Upload ulang berhasil"})
-    else:
-        return jsonify({"success": False, "error": f"Gagal upload ke epusluh (HTTP {status_code})"}), 500
+    return jsonify({"success": True, "message": "LCS dihapus dan kembali ke pending"})
 
 
 @app.route("/lcs/import-pending", methods=["POST"])
@@ -1687,7 +1666,7 @@ def lcs_get_pending():
     c.execute("""
         SELECT lcs_id, content_title, link, date, instruction, media_type, viewer_count
         FROM lcs_pending
-        ORDER BY date DESC
+        ORDER BY date ASC
     """)
     all_pending = c.fetchall()
     conn.close()
