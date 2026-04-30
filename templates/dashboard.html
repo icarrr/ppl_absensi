@@ -108,8 +108,9 @@
           <div class="glass-card rounded-3xl p-6 shadow-lg border-2 border-purple-100 hover:border-purple-400 text-center relative overflow-hidden">
             <div class="absolute top-0 right-0 w-20 h-20 bg-purple-100 rounded-bl-full -mr-10 -mt-10 transition-transform group-hover:scale-150"></div>
             <div class="relative z-10">
-              <div class="w-16 h-16 bg-gradient-to-br from-purple-400 to-purple-600 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg">
+              <div class="w-16 h-16 bg-gradient-to-br from-purple-400 to-purple-600 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg relative">
                 <i class="fas fa-chart-line text-white text-2xl"></i>
+                <span id="lcs-badge" class="hidden absolute -top-2 -right-2 w-6 h-6 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center">0</span>
               </div>
               <h4 class="font-bold text-purple-800 text-lg">LCS</h4>
               <p class="text-xs text-purple-600 mt-1">Upload & Report</p>
@@ -252,7 +253,30 @@ async function checkToday(){
         console.error(err);
     }
 }
-window.addEventListener("load", checkToday);
+
+async function checkPendingLCS(){
+    try{
+        const res = await fetch("/lcs/get-pending");
+        const data = await res.json();
+
+        if(data.length > 0){
+            const msg = `📋 Anda memiliki ${data.length} LCS pending yang belum diupload!`;
+            showToast(msg, true);
+
+            // Update badge
+            const badge = document.getElementById("lcs-badge");
+            badge.textContent = data.length;
+            badge.classList.remove("hidden");
+        }
+    }catch(err){
+        console.error(err);
+    }
+}
+
+window.addEventListener("load", () => {
+    checkToday();
+    checkPendingLCS();
+});
 {% endif %}
 </script>
 

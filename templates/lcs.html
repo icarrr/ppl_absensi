@@ -25,6 +25,25 @@
         </div>
       </div>
 
+      <!-- Pending LCS Notification Banner -->
+      <div id="pending-banner" class="hidden mb-6 p-4 bg-gradient-to-r from-amber-50 to-yellow-50 border border-amber-200 rounded-xl">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 bg-amber-100 rounded-full flex items-center justify-center flex-shrink-0">
+            <span class="text-xl">📋</span>
+          </div>
+          <div class="flex-1">
+            <h4 class="font-bold text-amber-800">LCS Pending Menunggu</h4>
+            <p class="text-sm text-amber-700">
+              Anda memiliki <span id="pending-count" class="font-bold">0</span> LCS yang belum diupload.
+              Silakan pilih dan upload sekarang!
+            </p>
+          </div>
+          <button onclick="scrollToPending()" class="bg-amber-500 hover:bg-amber-600 text-white px-4 py-2 rounded-lg text-sm font-medium">
+            Lihat ↓
+          </button>
+        </div>
+      </div>
+
       <div id="pending-list" class="mb-6">
         <div class="text-center text-gray-500 py-4">⏳ Memuat data LCS...</div>
       </div>
@@ -141,9 +160,11 @@
   async function importPending() {
     try {
       const res = await fetch("/lcs/import-pending", { method: "POST" });
-      const data = await res.json();
-      loadPending();
+      await res.json();
     } catch (err) {
+      console.error("Import failed:", err);
+    } finally {
+      // Always load pending list after import attempt
       loadPending();
     }
   }
@@ -151,11 +172,15 @@
   async function handleLcsSubmit(e) {
     e.preventDefault();
     const btn = document.getElementById('submitBtn');
+    const originalHTML = btn.innerHTML;
+
+    // Disable button and show spinner
     btn.disabled = true;
-    btn.innerHTML = '⏳ Mengupload...';
-    
+    btn.innerHTML = '<span class="inline-block animate-spin mr-2">⏳</span> Mengupload...';
+    btn.classList.add('opacity-75');
+
     const formData = new FormData(e.target);
-    
+
     try {
       const res = await fetch("/lcs", { method: "POST", body: formData });
       if (res.ok) {
@@ -165,12 +190,14 @@
         const err = await res.text();
         showToast("Gagal upload: " + err, false);
         btn.disabled = false;
-        btn.innerText = 'Upload LCS';
+        btn.innerHTML = originalHTML;
+        btn.classList.remove('opacity-75');
       }
     } catch (err) {
       showToast("Error: " + err.message, false);
       btn.disabled = false;
-      btn.innerText = 'Upload LCS';
+      btn.innerHTML = originalHTML;
+      btn.classList.remove('opacity-75');
     }
   }
 
@@ -211,18 +238,34 @@
 
   async function loadPending() {
     try {
+      console.log('loadPending() called');
       const res = await fetch("/lcs/get-pending");
       const data = await res.json();
+      console.log('Pending data received:', data);
       
       const container = document.getElementById("pending-list");
+      const banner = document.getElementById("pending-banner");
+      const countSpan = document.getElementById("pending-count");
+      
+      // Remove loading message
+      const loadingEl = document.getElementById("pending-loading");
+      if (loadingEl) loadingEl.remove();
+      
       if (!data || data.length === 0) {
         container.innerHTML = '<div class="p-4 bg-gray-100 border border-gray-300 rounded-xl"><p class="text-gray-600">Tidak ada konten LCS yang perlu diupload.</p></div>';
+        if (banner) banner.classList.add("hidden");
         return;
       }
-
+      
+      // Show banner with count
+      if (countSpan) countSpan.textContent = data.length;
+      if (banner) {
+        banner.classList.remove("hidden");
+      }
+      
       let html = '<div class="p-4 bg-yellow-50 border border-yellow-200 rounded-xl">' +
                  '<h3 class="font-bold text-yellow-800 mb-2">Konten LCS yang perlu diupload:</h3>' +
-                 '<ul class="space-y-2">';
+                 '<ul class="space-y-2" id="pending-items">';
       
       data.forEach(lcs => {
         html += `<li class="flex items-center justify-between bg-white p-3 rounded-lg shadow-sm">
@@ -243,9 +286,14 @@
       
       html += '</ul></div>';
       container.innerHTML = html;
+      console.log('Pending list rendered, count:', data.length);
     } catch (err) {
-      console.error(err);
+      console.error('loadPending error:', err);
     }
+  }
+
+  function scrollToPending() {
+    document.getElementById("pending-list").scrollIntoView({ behavior: 'smooth' });
   }
 
   function selectLcs(btn) {
@@ -259,9 +307,10 @@
     document.getElementById('evidence_comment').disabled = false;
     document.getElementById('evidence_share').disabled = false;
     document.getElementById('submitBtn').disabled = false;
-    document.getElementById('submitBtn').innerText = 'Upload LCS';
-    
-    const msg = lcsDate 
+    document.getElementById('submitBtn').innerHTML = 'Upload LCS';
+    document.getElementById('submitBtn').classList.remove('opacity-75');
+
+    const msg = lcsDate
       ? `LCS dipilih untuk tanggal ${lcsDate}. Silakan upload bukti LIKE, COMMENT, dan SHARE!`
       : 'LCS dipilih. Silakan upload bukti LIKE, COMMENT, dan SHARE!';
     showToast(msg, true);
@@ -304,7 +353,9 @@
   }
 
   // Auto load and import from API on page load
-  importPending();
+  document.addEventListener('DOMContentLoaded', function() {
+    importPending();
+  });
   </script>
 </body>
 </html>

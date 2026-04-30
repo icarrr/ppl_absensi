@@ -8,135 +8,302 @@
   <base href="{{ request.script_root }}/">
 </head>
 
-<body class="bg-gradient-to-br from-blue-100 via-white to-blue-50 min-h-screen p-6">
-  <div class="max-w-6xl mx-auto">
-    <div class="bg-white rounded-3xl shadow-2xl p-8">
-      <div class="flex justify-between items-center mb-6">
-        <h2 class="text-2xl font-bold text-blue-700">Kelola Users</h2>
-        <a href="{{ url_for('dashboard') }}" class="text-blue-600 hover:underline">← Kembali</a>
+<body class="bg-gradient-to-br from-blue-50 via-white to-blue-100 min-h-screen p-4 md:p-6">
+  <div class="max-w-7xl mx-auto">
+    <!-- Header -->
+    <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-3">
+      <div>
+        <h2 class="text-2xl md:text-3xl font-bold text-blue-800">Kelola Users</h2>
+        <p class="text-sm text-gray-500 mt-1">Manajemen akun PPL dan konfigurasi Epusluh</p>
+      </div>
+      <a href="{{ url_for('dashboard') }}" class="text-blue-600 hover:text-blue-800 hover:underline flex items-center gap-1">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+        Kembali ke Dashboard
+      </a>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed top-4 right-4 z-50 hidden max-w-md animate-slide-in">
+      <div class="rounded-lg shadow-lg p-4 flex items-start gap-3" id="toastContent">
+        <div class="flex-shrink-0 pt-0.5">
+          <span id="toastIcon"></span>
+        </div>
+        <div class="flex-1">
+          <pre id="toastMessage" class="text-sm whitespace-pre-wrap font-sans"></pre>
+        </div>
+        <button onclick="closeToast()" class="flex-shrink-0 text-gray-400 hover:text-gray-600">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Add User Form -->
+      <div class="lg:col-span-4">
+        <div class="bg-white rounded-2xl shadow-lg p-6 sticky top-6">
+          <h3 class="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+            <svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+            Tambah User Baru
+          </h3>
+          <form method="POST" action="{{ url_for('admin_users_add') }}" class="space-y-4">
+            <div>
+              <h4 class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Informasi Akun</h4>
+              <div class="space-y-3">
+                <div>
+                  <label class="block text-xs font-medium text-gray-700 mb-1">Username *</label>
+                  <input type="text" name="username" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm">
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-gray-700 mb-1">Password *</label>
+                  <input type="password" name="password" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm">
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-gray-700 mb-1">Role</label>
+                  <select name="role" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm">
+                    <option value="user">User</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <h4 class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Data Pribadi</h4>
+              <div class="space-y-3">
+                <div>
+                  <label class="block text-xs font-medium text-gray-700 mb-1">Nama Lengkap *</label>
+                  <input type="text" name="nama" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm">
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-gray-700 mb-1">NIP</label>
+                  <input type="text" name="nip" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm">
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <h4 class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Wilayah Kerja</h4>
+              <div class="space-y-3">
+                <div>
+                  <label class="block text-xs font-medium text-gray-700 mb-1">Instansi/BPP</label>
+                  <input type="text" name="instansi" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-medium text-gray-700 mb-1">Desa</label>
+                    <input type="text" name="desa" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm">
+                  </div>
+                  <div>
+                    <label class="block text-xs font-medium text-gray-700 mb-1">Kecamatan</label>
+                    <input type="text" name="kecamatan" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm">
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-medium text-gray-700 mb-1">Kabupaten</label>
+                    <input type="text" name="kabupaten" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm">
+                  </div>
+                  <div>
+                    <label class="block text-xs font-medium text-gray-700 mb-1">Provinsi</label>
+                    <input type="text" name="provinsi" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm">
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <h4 class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Akun Epusluh</h4>
+              <div class="space-y-3">
+                <div>
+                  <label class="block text-xs font-medium text-gray-700 mb-1">Username Epusluh</label>
+                  <input type="text" name="epusluh_username" placeholder="Kosongkan jika belum ada" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm">
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-gray-700 mb-1">Password Epusluh</label>
+                  <input type="text" name="epusluh_password" placeholder="Kosongkan jika belum ada" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm">
+                </div>
+              </div>
+            </div>
+
+            <button type="submit" class="w-full bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 text-white font-medium py-2.5 px-4 rounded-lg transition duration-200 flex items-center justify-center gap-2">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+              Tambah User
+            </button>
+          </form>
+        </div>
       </div>
 
-      <div class="mb-6 p-4 bg-gray-50 border rounded-xl">
-        <h3 class="font-bold text-gray-700 mb-3">Tambah User Baru</h3>
-        <form method="POST" action="{{ url_for('admin_users_add') }}" class="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <input type="text" name="username" placeholder="Username" required class="px-3 py-2 border rounded">
-          <input type="password" name="password" placeholder="Password" required class="px-3 py-2 border rounded">
-          <input type="text" name="nama" placeholder="Nama" required class="px-3 py-2 border rounded">
-          <input type="text" name="nip" placeholder="NIP" class="px-3 py-2 border rounded">
-          <input type="text" name="instansi" placeholder="Instansi" class="px-3 py-2 border rounded">
-          <input type="text" name="desa" placeholder="Desa" class="px-3 py-2 border rounded">
-          <input type="text" name="kecamatan" placeholder="Kecamatan" class="px-3 py-2 border rounded">
-          <input type="text" name="kabupaten" placeholder="Kabupaten" class="px-3 py-2 border rounded">
-          <input type="text" name="provinsi" placeholder="Provinsi" class="px-3 py-2 border rounded">
-          <select name="role" class="px-3 py-2 border rounded">
-            <option value="user">User</option>
-            <option value="admin">Admin</option>
-          </select>
-          <input type="text" name="epusluh_username" placeholder="Epusluh Username" class="px-3 py-2 border rounded">
-          <input type="text" name="epusluh_password" placeholder="Epusluh Password" class="px-3 py-2 border rounded">
-          <button type="submit" class="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded">Tambah</button>
-        </form>
-      </div>
-
-      <div class="overflow-x-auto">
-        <table class="w-full text-sm">
-          <thead class="bg-gray-100">
-            <tr>
-              <th class="px-3 py-2 text-left">ID</th>
-              <th class="px-3 py-2 text-left">Username</th>
-              <th class="px-3 py-2 text-left">Nama</th>
-              <th class="px-3 py-2 text-left">NIP</th>
-              <th class="px-3 py-2 text-left">Instansi</th>
-              <th class="px-3 py-2 text-left">Role</th>
-              <th class="px-3 py-2 text-left">Epusluh</th>
-              <th class="px-3 py-2 text-center">Aksi</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for row in rows %}
-            <tr class="border-b">
-              <td class="px-3 py-2">{{ row[0] }}</td>
-              <td class="px-3 py-2">{{ row[1] }}</td>
-              <td class="px-3 py-2">{{ row[2] }}</td>
-              <td class="px-3 py-2">{{ row[3] }}</td>
-              <td class="px-3 py-2">{{ row[4] }}</td>
-              <td class="px-3 py-2">
-                <span class="px-2 py-1 rounded text-xs {% if row[9] == 'admin' %}bg-red-100 text-red-700{% else %}bg-blue-100 text-blue-700{% endif %}">
-                  {{ row[9] }}
-                </span>
-              </td>
-              <td class="px-3 py-2 text-xs">{{ row[10] or '-' }}</td>
-              <td class="px-3 py-2 text-center">
-                <button onclick="showEditModal({{ row[0] }}, '{{ row[1] }}', '{{ row[2] }}', '{{ row[3] }}', '{{ row[4] }}', '{{ row[5] }}', '{{ row[6] }}', '{{ row[7] }}', '{{ row[8] }}', '{{ row[9] }}', '{{ row[10] }}', '{{ row[11] }}')" class="text-blue-600 hover:underline mr-2">Edit</button>
-                <form method="POST" action="{{ url_for('admin_users_delete', user_id=row[0]) }}" class="inline" onsubmit="return confirm('Hapus user ini?')">
-                  <button type="submit" class="text-red-600 hover:underline">Hapus</button>
-                </form>
-              </td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
+      <!-- Users Table -->
+      <div class="lg:col-span-8">
+        <div class="bg-white rounded-2xl shadow-lg overflow-hidden">
+          <div class="p-6 border-b border-gray-100">
+            <h3 class="text-lg font-bold text-gray-800">Daftar Users ({{ rows|length }})</h3>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead class="bg-gray-50 border-b border-gray-100">
+                <tr>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">User</th>
+                  <th class="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Wilayah</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-600 uppercase tracking-wider">Role</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-600 uppercase tracking-wider">Epusluh</th>
+                  <th class="px-4 py-3 text-center text-xs font-semibold text-gray-600 uppercase tracking-wider">Aksi</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-100">
+                {% for row in rows %}
+                <tr class="hover:bg-gray-50 transition duration-150">
+                  <td class="px-4 py-3">
+                    <div class="flex items-center gap-3">
+                      <div class="w-8 h-8 rounded-full bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center text-white text-xs font-bold">
+                        {{ row[2][0] }}
+                      </div>
+                      <div>
+                        <div class="font-medium text-gray-900">{{ row[2] }}</div>
+                        <div class="text-xs text-gray-500">@{{ row[1] }}</div>
+                        {% if row[3] %}
+                        <div class="text-xs text-gray-400">NIP: {{ row[3] }}</div>
+                        {% endif %}
+                      </div>
+                    </div>
+                  </td>
+                  <td class="px-4 py-3">
+                    <div class="text-xs text-gray-600">
+                      <div>{{ row[4] or '-' }}</div>
+                      <div class="text-gray-400">{{ row[5] }}, {{ row[6] }}</div>
+                    </div>
+                  </td>
+                  <td class="px-4 py-3 text-center">
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium {% if row[9] == 'admin' %}bg-red-100 text-red-700{% else %}bg-blue-100 text-blue-700{% endif %}">
+                      {{ row[9] }}
+                    </span>
+                  </td>
+                  <td class="px-4 py-3 text-center">
+                    {% if row[10] and row[11] %}
+                    <div class="flex flex-col items-center gap-1">
+                      <span class="inline-flex items-center gap-1 text-xs text-green-600">
+                        <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"></path></svg>
+                        {{ row[10] }}
+                      </span>
+                      <button onclick="testEpusluh({{ row[0] }}, this)" class="text-xs text-green-600 hover:text-green-800 hover:underline">
+                        Test Koneksi
+                      </button>
+                    </div>
+                    {% else %}
+                    <span class="text-xs text-gray-400">Belum diatur</span>
+                    {% endif %}
+                  </td>
+                  <td class="px-4 py-3">
+                    <div class="flex items-center justify-center gap-2">
+                      <button onclick="showEditModal({{ row[0] }}, '{{ row[1] }}', '{{ row[2] }}', '{{ row[3] }}', '{{ row[4] }}', '{{ row[5] }}', '{{ row[6] }}', '{{ row[7] }}', '{{ row[8] }}', '{{ row[9] }}', '{{ row[10] }}', '{{ row[11] }}')" class="text-blue-600 hover:text-blue-800 text-xs font-medium hover:underline">
+                        Edit
+                      </button>
+                      <form method="POST" action="{{ url_for('admin_users_delete', user_id=row[0]) }}" class="inline" onsubmit="return confirm('Hapus user {{ row[2] }}?')">
+                        <button type="submit" class="text-red-600 hover:text-red-800 text-xs font-medium hover:underline">
+                          Hapus
+                        </button>
+                      </form>
+                    </div>
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </div>
   </div>
 
-  <div id="editModal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center">
-    <div class="bg-white rounded-2xl p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-      <h3 class="text-xl font-bold mb-4">Edit User</h3>
-      <form method="POST" id="editForm" class="space-y-3">
+  <!-- Edit Modal -->
+  <div id="editModal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-40 p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+      <div class="sticky top-0 bg-white border-b border-gray-100 px-6 py-4 rounded-t-2xl">
+        <h3 class="text-xl font-bold text-gray-800">Edit User</h3>
+      </div>
+      <form method="POST" id="editForm" class="p-6 space-y-6">
         <input type="hidden" name="user_id" id="edit_user_id">
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs">Nama</label>
-            <input type="text" name="nama" id="edit_nama" class="w-full px-3 py-2 border rounded">
+
+        <div>
+          <h4 class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Informasi Akun</h4>
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-medium text-gray-700 mb-1">Nama Lengkap</label>
+              <input type="text" name="nama" id="edit_nama" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm">
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-gray-700 mb-1">NIP</label>
+              <input type="text" name="nip" id="edit_nip" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm">
+            </div>
           </div>
-          <div>
-            <label class="block text-xs">NIP</label>
-            <input type="text" name="nip" id="edit_nip" class="w-full px-3 py-2 border rounded">
-          </div>
-          <div>
-            <label class="block text-xs">Instansi</label>
-            <input type="text" name="instansi" id="edit_instansi" class="w-full px-3 py-2 border rounded">
-          </div>
-          <div>
-            <label class="block text-xs">Desa</label>
-            <input type="text" name="desa" id="edit_desa" class="w-full px-3 py-2 border rounded">
-          </div>
-          <div>
-            <label class="block text-xs">Kecamatan</label>
-            <input type="text" name="kecamatan" id="edit_kecamatan" class="w-full px-3 py-2 border rounded">
-          </div>
-          <div>
-            <label class="block text-xs">Kabupaten</label>
-            <input type="text" name="kabupaten" id="edit_kabupaten" class="w-full px-3 py-2 border rounded">
-          </div>
-          <div>
-            <label class="block text-xs">Provinsi</label>
-            <input type="text" name="provinsi" id="edit_provinsi" class="w-full px-3 py-2 border rounded">
-          </div>
-          <div>
-            <label class="block text-xs">Role</label>
-            <select name="role" id="edit_role" class="w-full px-3 py-2 border rounded">
+          <div class="mt-4">
+            <label class="block text-xs font-medium text-gray-700 mb-1">Role</label>
+            <select name="role" id="edit_role" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm">
               <option value="user">User</option>
               <option value="admin">Admin</option>
             </select>
           </div>
-          <div>
-            <label class="block text-xs">Epusluh Username</label>
-            <input type="text" name="epusluh_username" id="edit_epusluh_username" class="w-full px-3 py-2 border rounded">
-          </div>
-          <div>
-            <label class="block text-xs">Epusluh Password</label>
-            <input type="text" name="epusluh_password" id="edit_epusluh_password" class="w-full px-3 py-2 border rounded">
+        </div>
+
+        <div>
+          <h4 class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Wilayah Kerja</h4>
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-medium text-gray-700 mb-1">Instansi/BPP</label>
+              <input type="text" name="instansi" id="edit_instansi" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm">
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-gray-700 mb-1">Desa</label>
+              <input type="text" name="desa" id="edit_desa" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm">
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-gray-700 mb-1">Kecamatan</label>
+              <input type="text" name="kecamatan" id="edit_kecamatan" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm">
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-gray-700 mb-1">Kabupaten</label>
+              <input type="text" name="kabupaten" id="edit_kabupaten" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm">
+            </div>
+            <div class="col-span-2">
+              <label class="block text-xs font-medium text-gray-700 mb-1">Provinsi</label>
+              <input type="text" name="provinsi" id="edit_provinsi" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm">
+            </div>
           </div>
         </div>
-        <div class="flex justify-end gap-2 mt-4">
-          <button type="button" onclick="closeEditModal()" class="px-4 py-2 bg-gray-300 rounded">Batal</button>
-          <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded">Simpan</button>
+
+        <div>
+          <h4 class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Akun Epusluh</h4>
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-medium text-gray-700 mb-1">Username Epusluh</label>
+              <input type="text" name="epusluh_username" id="edit_epusluh_username" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm">
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-gray-700 mb-1">Password Epusluh</label>
+              <input type="text" name="epusluh_password" id="edit_epusluh_password" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm">
+            </div>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-3 pt-4 border-t border-gray-100">
+          <button type="button" onclick="closeEditModal()" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-sm font-medium transition">
+            Batal
+          </button>
+          <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition">
+            Simpan Perubahan
+          </button>
         </div>
       </form>
     </div>
   </div>
+
+  <style>
+    @keyframes slide-in {
+      from { transform: translateX(100%); opacity: 0; }
+      to { transform: translateX(0); opacity: 1; }
+    }
+    .animate-slide-in { animation: slide-in 0.3s ease-out; }
+  </style>
 
   <script>
   function showEditModal(id, username, nama, nip, instansi, desa, kecamatan, kabupaten, provinsi, role, epusluh_username, epusluh_password) {
@@ -154,9 +321,74 @@
     document.getElementById('editForm').action = '/admin/users/edit/' + id;
     document.getElementById('editModal').classList.remove('hidden');
   }
+
   function closeEditModal() {
     document.getElementById('editModal').classList.add('hidden');
   }
+
+  function closeToast() {
+    document.getElementById('toast').classList.add('hidden');
+  }
+
+  function showToast(success, message) {
+    const toast = document.getElementById('toast');
+    const content = document.getElementById('toastContent');
+    const icon = document.getElementById('toastIcon');
+
+    if (success) {
+      content.className = 'rounded-lg shadow-lg p-4 flex items-start gap-3 bg-green-50 border border-green-200';
+      icon.innerHTML = '<svg class="w-5 h-5 text-green-600" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"></path></svg>';
+    } else {
+      content.className = 'rounded-lg shadow-lg p-4 flex items-start gap-3 bg-red-50 border border-red-200';
+      icon.innerHTML = '<svg class="w-5 h-5 text-red-600" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd"></path></svg>';
+    }
+
+    document.getElementById('toastMessage').textContent = message;
+    toast.classList.remove('hidden');
+
+    setTimeout(closeToast, 8000);
+  }
+
+  function testEpusluh(userId, btn) {
+    btn.disabled = true;
+    const originalText = btn.textContent;
+    btn.textContent = 'Testing...';
+
+    const formData = new FormData();
+    formData.append('user_id', userId);
+
+    fetch('/admin/users/test-epusluh', {
+      method: 'POST',
+      body: formData
+    })
+    .then(res => res.json())
+    .then(data => {
+      if (data.success) {
+        const d = data.response?.data || {};
+        const msg = `✓ Login Berhasil!\n\nNama: ${d.name || '-'}\nUsername: ${d.username || '-'}\nEmail: ${d.email || '-'}\nNIP: ${d.nomor || '-'}`;
+        showToast(true, msg);
+        btn.textContent = 'Terverifikasi';
+        btn.classList.remove('text-green-600', 'hover:text-green-800');
+        btn.classList.add('text-gray-500');
+      } else {
+        const resp = data.response || data;
+        const msg = `✗ Login Gagal!\n\nStatus: ${resp.status || 'false'}\nPesan: ${resp.message || 'Unknown error'}${resp.errors ? '\n\nError: ' + JSON.stringify(resp.errors) : ''}`;
+        showToast(false, msg);
+        btn.textContent = originalText;
+        btn.disabled = false;
+      }
+    })
+    .catch(err => {
+      showToast(false, 'Terjadi kesalahan: ' + err);
+      btn.textContent = originalText;
+      btn.disabled = false;
+    });
+  }
+
+  // Close modal on outside click
+  document.getElementById('editModal').addEventListener('click', function(e) {
+    if (e.target === this) closeEditModal();
+  });
   </script>
 </body>
 </html>

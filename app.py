@@ -26,11 +26,12 @@ from reportlab.platypus import (Paragraph, SimpleDocTemplate, Spacer, Table,
 app = Flask(__name__, template_folder="templates")
 app.secret_key = "***REMOVED***"
 
-@app.route('/photos/<path:filename>')
-def photos(filename):
-    return send_from_directory('photos', filename)
-
-# =====================
+# Auto-migrate on first request
+@app.before_request
+def ensure_db_migration():
+    if not hasattr(app, '_db_migrated'):
+        init_db()
+        app._db_migrated = True
 # CONFIG
 # =====================
 DB_PATH = "absensi.db"
@@ -44,6 +45,9 @@ LINE_SPACING = 6
 
 # LCS API CONFIG
 LCS_API_BASE = "https://2025.epusluh.id/api/v1"
+
+# CRON CONFIG
+CRON_SECRET = "***REMOVED***"  # Change this to a secure random string
 
 NAMA_BULAN_ID = {
     1: "Januari",
@@ -132,13 +136,15 @@ def init_db():
     c.execute("""
     CREATE TABLE IF NOT EXISTS lcs_pending (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        lcs_id TEXT UNIQUE,
+        lcs_id TEXT,
         content_title TEXT,
         link TEXT,
         date TEXT,
         instruction TEXT,
         media_type TEXT,
-        viewer_count INTEGER
+        viewer_count INTEGER,
+        user_id INTEGER,
+        UNIQUE(lcs_id, user_id)
     )
     """)
 
@@ -152,6 +158,14 @@ def init_db():
         c.execute("ALTER TABLE lcs_pending ADD COLUMN media_type TEXT")
     if "viewer_count" not in pending_cols:
         c.execute("ALTER TABLE lcs_pending ADD COLUMN viewer_count INTEGER")
+    if "user_id" not in pending_cols:
+        c.execute("ALTER TABLE lcs_pending ADD COLUMN user_id INTEGER")
+        # Migrate existing data: assign to first user with Epusluh credentials
+        c.execute("SELECT id FROM users WHERE epusluh_username != '' AND epusluh_password != '' LIMIT 1")
+        first_user = c.fetchone()
+        if first_user:
+            c.execute("UPDATE lcs_pending SET user_id = ? WHERE user_id IS NULL", (first_user[0],))
+            print(f"Migrated existing lcs_pending rows to user_id {first_user[0]}")
 
 
     conn.commit()
@@ -361,8 +375,8 @@ def lcs_upload(token, lcs_id, like_path, comment_path, share_path):
         return 500, str(e)
 
 
-def get_available_lcs_ids(token):
-    """Ambil daftar LCS yang belum diupload"""
+def get_available_lcs_ids(token, user_id):
+    """Ambil daftar LCS yang belum diupload untuk user tertentu"""
     try:
         resp = requests.get(
             f"{LCS_API_BASE}/lcs?url=%2Flcs&page=1&per_page=50",
@@ -371,7 +385,7 @@ def get_available_lcs_ids(token):
         )
         data = resp.json()
         ids = [item["id"] for item in data.get("data", []) if item.get("reports_count") == 0]
-        
+
         conn = sqlite3.connect(DB_PATH)
         c = conn.cursor()
         import re
@@ -381,23 +395,23 @@ def get_available_lcs_ids(token):
                 title = item.get("title", "")
                 title = re.sub(r'^\d+\s*\(', '(', title)
                 c.execute("""
-                    INSERT OR REPLACE INTO lcs_pending 
-                    (lcs_id, content_title, link, date, instruction, media_type, viewer_count)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
-                """, (lcs_id, title, item.get("link", ""), 
-                      item.get("date", ""), item.get("instruction", ""), 
-                      item.get("type", ""), item.get("viewer_count", 0)))
+                    INSERT OR REPLACE INTO lcs_pending
+                    (lcs_id, content_title, link, date, instruction, media_type, viewer_count, user_id)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """, (lcs_id, title, item.get("link", ""),
+                      item.get("date", ""), item.get("instruction", ""),
+                      item.get("type", ""), item.get("viewer_count", 0), user_id))
         conn.commit()
         conn.close()
-        
+
         return ids
     except Exception as e:
         print(f"Get LCS IDs error: {e}")
         return []
 
 
-def get_available_lcs_data(token):
-    """Ambil daftar LCS yang belum diupload dengan detail"""
+def get_available_lcs_data(token, user_id):
+    """Ambil daftar LCS yang belum diupload dengan detail untuk user tertentu"""
     try:
         resp = requests.get(
             f"{LCS_API_BASE}/lcs?url=%2Flcs&page=1&per_page=50",
@@ -406,7 +420,7 @@ def get_available_lcs_data(token):
         )
         data = resp.json()
         result = []
-        
+
         for item in data.get("data", []):
             if item.get("reports_count") == 0:
                 title = item.get("title", "")
@@ -417,7 +431,7 @@ def get_available_lcs_data(token):
                     "title": title,
                     "link": item.get("link", "")
                 })
-        
+
         return result
     except Exception as e:
         print(f"Get LCS Data error: {e}")
@@ -427,6 +441,11 @@ def get_available_lcs_data(token):
 # =====================
 # ROUTES
 # =====================
+@app.route('/photos/<path:filename>')
+def photos(filename):
+    return send_from_directory('photos', filename)
+
+
 @app.route("/set-coordinate", methods=["POST"])
 def set_coordinate():
     if "user" not in session:
@@ -490,7 +509,7 @@ def login():
         conn = sqlite3.connect(DB_PATH)
         c = conn.cursor()
         c.execute("""
-            SELECT id, nama, instansi, desa, kecamatan, kabupaten, provinsi, role, nip
+            SELECT id, nama, instansi, desa, kecamatan, kabupaten, provinsi, role, nip, epusluh_username, epusluh_password
             FROM users WHERE username=? AND password=?
         """, (username, password))
         user = c.fetchone()
@@ -510,6 +529,43 @@ def login():
             "role": user[7],
             "nip": user[8]
         }
+
+        # Fetch LCS for this user after login if they have Epusluh credentials
+        epusluh_username = user[9]
+        epusluh_password = user[10]
+
+        if epusluh_username and epusluh_password:
+            token = lcs_login(epusluh_username, epusluh_password)
+            if token:
+                try:
+                    resp = requests.get(
+                        f"{LCS_API_BASE}/lcs?url=%2Flcs&page=1&per_page=50",
+                        headers={"authorization": f"Bearer {token}"},
+                        timeout=30
+                    )
+                    data = resp.json()
+
+                    conn = sqlite3.connect(DB_PATH)
+                    c = conn.cursor()
+
+                    for item in data.get("data", []):
+                        if item.get("reports_count") == 0:
+                            lcs_id = item.get("id")
+                            import re
+                            title = item.get("title", "")
+                            title = re.sub(r'^\d+\s*\(', '(', title)
+                            c.execute("""
+                                INSERT OR REPLACE INTO lcs_pending
+                                (lcs_id, content_title, link, date, instruction, media_type, viewer_count, user_id)
+                                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                            """, (lcs_id, title, item.get("link", ""),
+                                  item.get("date", ""), item.get("instruction", ""),
+                                  item.get("type", ""), item.get("viewer_count", 0), user[0]))
+
+                    conn.commit()
+                    conn.close()
+                except:
+                    pass  # Silently fail - LCS fetch is not critical for login
 
         return redirect(url_for("dashboard"))
 
@@ -878,6 +934,45 @@ def admin_users_delete(user_id):
     conn.close()
 
     return redirect(url_for("admin_users"))
+
+
+@app.route("/admin/users/test-epusluh", methods=["POST"])
+def test_epusluh_credentials():
+    admin_only()
+
+    user_id = request.form.get("user_id")
+
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    c.execute("SELECT epusluh_username, epusluh_password FROM users WHERE id=?", (user_id,))
+    user_creds = c.fetchone()
+    conn.close()
+
+    if not user_creds or not user_creds[0] or not user_creds[1]:
+        return jsonify({"success": False, "message": "Username atau password Epusluh belum diisi"})
+
+    epusluh_username = user_creds[0]
+    epusluh_password = user_creds[1]
+
+    try:
+        resp = requests.post(
+            f"{LCS_API_BASE}/auth/login",
+            json={"username": epusluh_username, "password": epusluh_password},
+            headers={
+                "content-type": "application/json",
+                "origin": "https://dev.epusluh.id",
+                "referer": "https://dev.epusluh.id/",
+                "user-agent": "Mozilla/5.0"
+            },
+            timeout=30
+        )
+        return jsonify({
+            "success": resp.status_code in [200, 201],
+            "status_code": resp.status_code,
+            "response": resp.json()
+        })
+    except Exception as e:
+        return jsonify({"success": False, "message": str(e)})
 
 
 @app.route("/check-today")
@@ -1511,9 +1606,9 @@ def lcs_upload_page():
     c.execute("""
         SELECT lcs_id, content_title, link, date
         FROM lcs_pending
-        WHERE lcs_id NOT IN (SELECT lcs_id FROM lcs_reports WHERE user_id = ?)
+        WHERE user_id = ? AND lcs_id NOT IN (SELECT lcs_id FROM lcs_reports WHERE user_id = ?)
         ORDER BY date ASC
-    """, (user["id"],))
+    """, (user["id"], user["id"],))
     pending_rows = c.fetchall()
     conn.close()
 
@@ -1591,12 +1686,12 @@ def lcs_import_pending():
         for item in data.get("data", []):
             lcs_id = item.get("id")
             c.execute("""
-                INSERT OR REPLACE INTO lcs_pending 
-                (lcs_id, content_title, link, date, instruction, media_type, viewer_count)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-            """, (lcs_id, item.get("title", ""), item.get("link", ""), 
-                  item.get("date", ""), item.get("instruction", ""), 
-                  item.get("type", ""), item.get("viewer_count", 0)))
+                INSERT OR REPLACE INTO lcs_pending
+                (lcs_id, content_title, link, date, instruction, media_type, viewer_count, user_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """, (lcs_id, item.get("title", ""), item.get("link", ""),
+                  item.get("date", ""), item.get("instruction", ""),
+                  item.get("type", ""), item.get("viewer_count", 0), user["id"]))
 
         conn.commit()
         conn.close()
@@ -1612,6 +1707,7 @@ def lcs_import_manual():
     if "user" not in session:
         return jsonify({"error": "unauthorized"}), 401
 
+    user = session["user"]
     data = request.json.get("data", [])
     if not data:
         return jsonify({"error": "Data kosong"}), 400
@@ -1624,7 +1720,7 @@ def lcs_import_manual():
         # Support both direct format and nested "data" format
         lcs_data = item.get("data", item)
         lcs_id = lcs_data.get("id")
-        
+
         if lcs_id:
             # Convert date format from "01-04-2026" to "2026-04-01"
             date_str = lcs_data.get("date", "")
@@ -1637,12 +1733,12 @@ def lcs_import_manual():
                     pass
 
             c.execute("""
-                INSERT OR REPLACE INTO lcs_pending 
-                (lcs_id, content_title, link, date, instruction, media_type, viewer_count)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-            """, (lcs_id, lcs_data.get("title", ""), lcs_data.get("link", ""), 
-                  date_str, lcs_data.get("instruction", ""), 
-                  lcs_data.get("type", ""), lcs_data.get("viewer_count", 0)))
+                INSERT OR REPLACE INTO lcs_pending
+                (lcs_id, content_title, link, date, instruction, media_type, viewer_count, user_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """, (lcs_id, lcs_data.get("title", ""), lcs_data.get("link", ""),
+                  date_str, lcs_data.get("instruction", ""),
+                  lcs_data.get("type", ""), lcs_data.get("viewer_count", 0), user["id"]))
             imported += 1
 
     conn.commit()
@@ -1666,8 +1762,9 @@ def lcs_get_pending():
     c.execute("""
         SELECT lcs_id, content_title, link, date, instruction, media_type, viewer_count
         FROM lcs_pending
+        WHERE user_id = ? OR (user_id IS NULL AND lcs_id NOT IN (SELECT lcs_id FROM lcs_reports WHERE user_id = ?))
         ORDER BY date ASC
-    """)
+    """, (user["id"], user["id"]))
     all_pending = c.fetchall()
     conn.close()
 
@@ -1849,6 +1946,63 @@ def make_pdf_image(img_path):
         return Paragraph("-", getSampleStyleSheet()["Normal"])
 
 
+@app.route("/cron/fetch-lcs")
+def cron_fetch_lcs():
+    """Cron job endpoint to fetch pending LCS for all users with Epusluh credentials"""
+    # Verify cron secret
+    secret = request.args.get("secret")
+    if secret != CRON_SECRET:
+        return jsonify({"success": False, "error": "Unauthorized"}), 401
+
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+
+    # Get all users with Epusluh credentials
+    c.execute("SELECT id, nama, epusluh_username, epusluh_password FROM users WHERE epusluh_username != '' AND epusluh_password != ''")
+    users = c.fetchall()
+
+    results = []
+    for user_id, nama, username, password in users:
+        if not username or not password:
+            continue
+
+        token = lcs_login(username, password)
+        if not token:
+            results.append({"user": nama, "success": False, "message": "Login failed"})
+            continue
+
+        try:
+            resp = requests.get(
+                f"{LCS_API_BASE}/lcs?url=%2Flcs&page=1&per_page=50",
+                headers={"authorization": f"Bearer {token}"},
+                timeout=30
+            )
+            data = resp.json()
+
+            imported = 0
+            for item in data.get("data", []):
+                if item.get("reports_count") == 0:
+                    lcs_id = item.get("id")
+                    c.execute("""
+                        INSERT OR REPLACE INTO lcs_pending
+                        (lcs_id, content_title, link, date, instruction, media_type, viewer_count, user_id)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """, (lcs_id, item.get("title", ""), item.get("link", ""),
+                          item.get("date", ""), item.get("instruction", ""),
+                          item.get("type", ""), item.get("viewer_count", 0), user_id))
+                    imported += 1
+
+            conn.commit()
+            results.append({"user": nama, "success": True, "imported": imported})
+
+        except Exception as e:
+            results.append({"user": nama, "success": False, "message": str(e)})
+
+    conn.close()
+
+    return jsonify({"success": True, "results": results})
+
+
 if __name__ == "__main__":
-    init_db()
+    # init_db() already called on module import
     app.run(host='0.0.0.0', port=5151, debug=True)
