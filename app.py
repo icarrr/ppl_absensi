@@ -22,9 +22,10 @@ from reportlab.lib.units import mm
 from reportlab.platypus import Image as RLImage
 from reportlab.platypus import (Paragraph, SimpleDocTemplate, Spacer, Table,
                                 TableStyle)
+from werkzeug.security import check_password_hash, generate_password_hash
 
 app = Flask(__name__, template_folder="templates")
-app.secret_key = "***REMOVED***"
+app.secret_key = os.environ.get("SECRET_KEY", os.urandom(24).hex())
 
 # Auto-migrate on first request
 @app.before_request
@@ -47,7 +48,7 @@ LINE_SPACING = 6
 LCS_API_BASE = "https://2025.epusluh.id/api/v1"
 
 # CRON CONFIG
-CRON_SECRET = "***REMOVED***"  # Change this to a secure random string
+CRON_SECRET = os.environ.get("CRON_SECRET", "")
 
 NAMA_BULAN_ID = {
     1: "Januari",
@@ -170,6 +171,14 @@ def init_db():
 
     conn.commit()
     conn.close()
+
+    _seed_default_users()
+
+
+def _seed_default_users():
+    import seed
+    seed.seed_default_users(DB_PATH)
+
 
 # =====================
 # HELPER
@@ -509,13 +518,13 @@ def login():
         conn = sqlite3.connect(DB_PATH)
         c = conn.cursor()
         c.execute("""
-            SELECT id, nama, instansi, desa, kecamatan, kabupaten, provinsi, role, nip, epusluh_username, epusluh_password
-            FROM users WHERE username=? AND password=?
-        """, (username, password))
+            SELECT id, nama, instansi, desa, kecamatan, kabupaten, provinsi, role, nip, epusluh_username, epusluh_password, password
+            FROM users WHERE username=?
+        """, (username,))
         user = c.fetchone()
         conn.close()
 
-        if not user:
+        if not user or not check_password_hash(user[11], password):
             return "Login gagal", 401
 
         session["user"] = {
@@ -887,7 +896,7 @@ def admin_users_add():
         c.execute("""
             INSERT INTO users (username, password, nama, nip, instansi, desa, kecamatan, kabupaten, provinsi, role, epusluh_username, epusluh_password)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, (username, password, nama, nip, instansi, desa, kecamatan, kabupaten, provinsi, role, epusluh_username, epusluh_password))
+        """, (username, generate_password_hash(password), nama, nip, instansi, desa, kecamatan, kabupaten, provinsi, role, epusluh_username, epusluh_password))
         conn.commit()
     except:
         pass
@@ -910,13 +919,20 @@ def admin_users_edit(user_id):
     role = request.form.get("role", "user")
     epusluh_username = request.form.get("epusluh_username", "")
     epusluh_password = request.form.get("epusluh_password", "")
+    password = request.form.get("password", "")
 
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
-    c.execute("""
-        UPDATE users SET nama=?, nip=?, instansi=?, desa=?, kecamatan=?, kabupaten=?, provinsi=?, role=?, epusluh_username=?, epusluh_password=?
-        WHERE id=?
-    """, (nama, nip, instansi, desa, kecamatan, kabupaten, provinsi, role, epusluh_username, epusluh_password, user_id))
+    if password:
+        c.execute("""
+            UPDATE users SET nama=?, nip=?, instansi=?, desa=?, kecamatan=?, kabupaten=?, provinsi=?, role=?, epusluh_username=?, epusluh_password=?, password=?
+            WHERE id=?
+        """, (nama, nip, instansi, desa, kecamatan, kabupaten, provinsi, role, epusluh_username, epusluh_password, generate_password_hash(password), user_id))
+    else:
+        c.execute("""
+            UPDATE users SET nama=?, nip=?, instansi=?, desa=?, kecamatan=?, kabupaten=?, provinsi=?, role=?, epusluh_username=?, epusluh_password=?
+            WHERE id=?
+        """, (nama, nip, instansi, desa, kecamatan, kabupaten, provinsi, role, epusluh_username, epusluh_password, user_id))
     conn.commit()
     conn.close()
 
@@ -1951,6 +1967,8 @@ def cron_fetch_lcs():
     """Cron job endpoint to fetch pending LCS for all users with Epusluh credentials"""
     # Verify cron secret
     secret = request.args.get("secret")
+    if not CRON_SECRET:
+        return jsonify({"success": False, "error": "CRON_SECRET not configured"}), 500
     if secret != CRON_SECRET:
         return jsonify({"success": False, "error": "Unauthorized"}), 401
 

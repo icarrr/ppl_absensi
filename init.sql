@@ -1,27 +1,11 @@
-INSERT INTO users
-(username, password, nama, nip, instansi, desa, kecamatan, kabupaten, provinsi, role)
-VALUES
-(
-  'afriani',
-  '12345',
-  'Afriani SP',
-  '23131231313131231',
-  'BPP Mapilli',
-  'Ugibaru',
-  'Mapilli',
-  'Polewali Mandar',
-  'Sulawesi Barat',
-  'user'
-),
-(
-  'icar',
-  '12345',
-  'Faizar Septiawan',
-  '4234213123143243',
-  'BPP Sambalu',
-  'Samoneng',
-  'Somba',
-  'Venezuela',
-  'Sleman',
-  'admin'
-);
+-- Seed users are defined in seed.py (SEED_USERS list).
+-- On first run, app.py calls seed.seed_default_users() which:
+--   1. Checks if users table is empty
+--   2. Creates users with werkzeug hashed passwords
+--
+-- Manual seed via Python:
+--   python -c "import seed; seed.seed_default_users('absensi.db')"
+--
+-- To add a custom user from SQL (with pre-hashed password):
+--   python -c "from werkzeug.security import generate_password_hash; print(generate_password_hash('your_password'))"
+--   # Then INSERT with the printed hash
