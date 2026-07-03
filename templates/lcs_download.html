@@ -10,30 +10,18 @@
     document.addEventListener('DOMContentLoaded', function() {
       const now = new Date();
       const currentYear = now.getFullYear();
-      const currentMonth = now.getMonth() + 1; // JavaScript months are 0-indexed
+      const currentMonth = now.getMonth() + 1;
 
-      // Set current year
       const yearSelect = document.querySelector('select[name="tahun"]');
       if (yearSelect) {
-        // Add current year if not exists
-        let found = false;
         for (let option of yearSelect.options) {
           if (parseInt(option.value) === currentYear) {
             option.selected = true;
-            found = true;
             break;
           }
         }
-        if (!found) {
-          const opt = document.createElement('option');
-          opt.value = currentYear;
-          opt.textContent = currentYear;
-          opt.selected = true;
-          yearSelect.insertBefore(opt, yearSelect.firstChild);
-        }
       }
 
-      // Set current month
       const monthSelect = document.querySelector('select[name="bulan"]');
       if (monthSelect) {
         for (let option of monthSelect.options) {
@@ -83,10 +71,18 @@
           </select>
         </div>
 
-        <button type="submit" 
-                class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl transition">
-          Download PDF
-        </button>
+        <div class="flex gap-3">
+          <button type="submit"
+                  formaction="{{ url_for('lcs_download_report') }}"
+                  class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl transition">
+            Download PDF
+          </button>
+          <button type="submit"
+                  formaction="{{ url_for('lcs_download_excel') }}"
+                  class="flex-1 bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-xl transition">
+            Download Excel
+          </button>
+        </div>
       </form>
     </div>
   </div>

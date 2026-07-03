@@ -8,20 +8,20 @@
   <base href="{{ request.script_root }}/">
 </head>
 
-<body class="bg-gradient-to-br from-blue-100 via-white to-blue-50 min-h-screen p-6">
+<body class="bg-gradient-to-br from-blue-100 via-white to-blue-50 min-h-screen p-3 sm:p-6">
   <div id="toast-container" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-[95%] max-w-md"></div>
   <div class="max-w-4xl mx-auto">
-    <div class="bg-white rounded-3xl shadow-2xl p-8">
-      <div class="flex justify-between items-center mb-6">
-        <h2 class="text-2xl font-bold text-blue-700">Upload LCS</h2>
-        <div class="flex gap-2">
-          <button onclick="importPending()" class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg text-sm">
+    <div class="bg-white rounded-3xl shadow-2xl p-4 sm:p-6 md:p-8">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-6">
+        <h2 class="text-xl sm:text-2xl font-bold text-blue-700">Upload LCS</h2>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="importPending()" class="bg-purple-600 hover:bg-purple-700 text-white px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm whitespace-nowrap">
             Import API
           </button>
-          <button onclick="showImportModal()" class="bg-orange-600 hover:bg-orange-700 text-white px-4 py-2 rounded-lg text-sm">
+          <button onclick="showImportModal()" class="bg-orange-600 hover:bg-orange-700 text-white px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm whitespace-nowrap">
             Import JSON
           </button>
-          <a href="{{ url_for('dashboard') }}" class="text-blue-600 hover:underline">← Kembali</a>
+          <a href="{{ url_for('dashboard') }}" class="text-blue-600 hover:underline text-sm self-center">← Kembali</a>
         </div>
       </div>
 
@@ -50,7 +50,7 @@
 
       <!-- Import Modal -->
       <div id="importModal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50">
-        <div class="bg-white rounded-2xl p-6 w-full max-w-2xl max-h-[80vh] overflow-y-auto">
+        <div class="bg-white rounded-2xl p-4 sm:p-6 w-full max-w-2xl mx-4 max-h-[80vh] overflow-y-auto">
           <h3 class="text-xl font-bold mb-4">Import JSON LCS</h3>
           <textarea id="jsonInput" rows="15" class="w-full border rounded-lg p-3 font-mono text-xs" placeholder='Paste JSON array here, contoh: [{"id": 341, "title": "...", "date": "2026-04-04"}]'></textarea>
           <div class="flex justify-end gap-2 mt-4">
@@ -83,68 +83,56 @@
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">Evidence LIKE</label>
+            <label class="block text-sm font-medium text-gray-700 mb-1 flex items-center gap-2">
+              <span class="text-xl">👍</span> LIKE
+            </label>
             <input type="file" name="evidence_like" accept="image/*" id="evidence_like"
-                   class="w-full border rounded-xl p-2" disabled>
+                   class="w-full border rounded-xl p-2 text-sm" disabled onchange="previewFile(this, 'preview-like')">
+            <img id="preview-like" class="hidden w-full h-24 object-cover rounded-lg border mt-2">
           </div>
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">Evidence COMMENT</label>
+            <label class="block text-sm font-medium text-gray-700 mb-1 flex items-center gap-2">
+              <span class="text-xl">💬</span> KOMENTAR
+            </label>
             <input type="file" name="evidence_comment" accept="image/*" id="evidence_comment"
-                   class="w-full border rounded-xl p-2" disabled>
+                   class="w-full border rounded-xl p-2 text-sm" disabled onchange="previewFile(this, 'preview-comment')">
+            <img id="preview-comment" class="hidden w-full h-24 object-cover rounded-lg border mt-2">
           </div>
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">Evidence SHARE</label>
+            <label class="block text-sm font-medium text-gray-700 mb-1 flex items-center gap-2">
+              <span class="text-xl">🔄</span> BAGIKAN
+            </label>
             <input type="file" name="evidence_share" accept="image/*" id="evidence_share"
-                   class="w-full border rounded-xl p-2" disabled>
+                   class="w-full border rounded-xl p-2 text-sm" disabled onchange="previewFile(this, 'preview-share')">
+            <img id="preview-share" class="hidden w-full h-24 object-cover rounded-lg border mt-2">
           </div>
         </div>
 
+        <div class="flex items-center gap-3" id="progress-bar-wrap">
+          <div class="flex-1 h-2 bg-gray-200 rounded-full overflow-hidden hidden" id="progress-track">
+            <div class="h-full bg-green-500 rounded-full transition-all duration-300" id="progress-fill" style="width:0%"></div>
+          </div>
+          <span class="text-sm text-gray-500 font-medium" id="progress-text"></span>
+        </div>
+
         <button type="submit" 
-                class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl transition"
+                class="w-full bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-bold py-4 rounded-xl transition text-lg shadow-lg"
                 id="submitBtn" disabled>
-          Pilih LCS dulu untuk upload
+          📋 Pilih konten LCS dulu
         </button>
       </form>
 
       <div class="mt-8">
         <h3 class="text-lg font-bold text-gray-700 mb-4">Riwayat Upload LCS</h3>
-        {% if rows %}
-        <div class="overflow-x-auto">
-          <table class="w-full text-sm">
-            <thead class="bg-gray-100">
-              <tr>
-                <th class="px-4 py-2 text-left">LCS ID</th>
-                <th class="px-4 py-2 text-left">Content Title</th>
-                <th class="px-4 py-2 text-left">Tanggal</th>
-                <th class="px-4 py-2 text-center">Evidence</th>
-                <th class="px-4 py-2 text-center">Aksi</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for row in rows %}
-              <tr class="border-b">
-                <td class="px-4 py-2">{{ row[0] }}</td>
-                <td class="px-4 py-2">{{ row[1] }}</td>
-                <td class="px-4 py-2">{{ row[2] }}</td>
-                <td class="px-4 py-2 text-center space-x-2">
-                  {% if row[3] %}<a href="/photos/{{ row[3].split('/')[-1] }}" target="_blank" class="text-blue-600">LIKE</a>{% endif %}
-                  {% if row[4] %}<a href="/photos/{{ row[4].split('/')[-1] }}" target="_blank" class="text-green-600">COMMENT</a>{% endif %}
-                  {% if row[5] %}<a href="/photos/{{ row[5].split('/')[-1] }}" target="_blank" class="text-purple-600">SHARE</a>{% endif %}
-                </td>
-                <td class="px-4 py-2 text-center">
-                  <button onclick="deleteLcs('{{ row[0] }}', '{{ row[1] }}')" 
-                          class="text-red-600 hover:text-red-800 text-sm font-medium">
-                    🗑️ Hapus
-                  </button>
-                </td>
-              </tr>
-              {% endfor %}
-            </tbody>
-          </table>
+        <div id="history-container">
+          {% if rows %}
+          <p id="history-empty" class="text-gray-500 hidden">Belum ada riwayat upload LCS.</p>
+          <div id="history-list"></div>
+          <script id="history-json" type="application/json">{{ rows | tojson | safe }}</script>
+          {% else %}
+          <p class="text-gray-500">Belum ada riwayat upload LCS.</p>
+          {% endif %}
         </div>
-        {% else %}
-        <p class="text-gray-500">Belum ada data upload LCS.</p>
-        {% endif %}
       </div>
 
       <div class="mt-6 pt-6 border-t">
@@ -157,6 +145,8 @@
   </div>
 
   <script>
+  let historyData = [];
+
   async function importPending() {
     try {
       const res = await fetch("/lcs/import-pending", { method: "POST" });
@@ -172,9 +162,7 @@
   async function handleLcsSubmit(e) {
     e.preventDefault();
     const btn = document.getElementById('submitBtn');
-    const originalHTML = btn.innerHTML;
 
-    // Disable button and show spinner
     btn.disabled = true;
     btn.innerHTML = '<span class="inline-block animate-spin mr-2">⏳</span> Mengupload...';
     btn.classList.add('opacity-75');
@@ -184,19 +172,45 @@
     try {
       const res = await fetch("/lcs", { method: "POST", body: formData });
       if (res.ok) {
-        showToast("LCS berhasil diupload ✅", true);
-        setTimeout(() => window.location.reload(), 1500);
+        showToast("✅ LCS berhasil diupload!", true);
+
+        // Clear file inputs + previews
+        document.getElementById('evidence_like').value = '';
+        document.getElementById('evidence_comment').value = '';
+        document.getElementById('evidence_share').value = '';
+        ['preview-like','preview-comment','preview-share'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.classList.add('hidden');
+        });
+
+        // Update progress
+        const txt = document.getElementById('progress-text');
+        if (txt) txt.textContent = 'Memuat konten berikutnya...';
+
+        // Re-fetch pending list (auto-selects next item)
+        await loadPending();
+
+        // If still items left, re-enable
+        const nextId = document.getElementById('lcs_id').value;
+        if (nextId) {
+          btn.innerHTML = '🚀 Upload LCS';
+          btn.disabled = false;
+          btn.classList.remove('opacity-75');
+        } else {
+          btn.innerHTML = '✅ Semua selesai!';
+          btn.classList.remove('opacity-75');
+        }
       } else {
         const err = await res.text();
         showToast("Gagal upload: " + err, false);
         btn.disabled = false;
-        btn.innerHTML = originalHTML;
+        btn.innerHTML = '🚀 Upload LCS';
         btn.classList.remove('opacity-75');
       }
     } catch (err) {
       showToast("Error: " + err.message, false);
       btn.disabled = false;
-      btn.innerHTML = originalHTML;
+      btn.innerHTML = '🚀 Upload LCS';
       btn.classList.remove('opacity-75');
     }
   }
@@ -238,55 +252,104 @@
 
   async function loadPending() {
     try {
-      console.log('loadPending() called');
       const res = await fetch("/lcs/get-pending");
       const data = await res.json();
-      console.log('Pending data received:', data);
-      
+
       const container = document.getElementById("pending-list");
       const banner = document.getElementById("pending-banner");
       const countSpan = document.getElementById("pending-count");
-      
+      const progText = document.getElementById('progress-text');
+      const progFill = document.getElementById('progress-fill');
+      const progTrack = document.getElementById('progress-track');
+
       // Remove loading message
       const loadingEl = document.getElementById("pending-loading");
       if (loadingEl) loadingEl.remove();
-      
+
+      // Progress tracking (calculated from remaining vs grand total)
+      if (window._grandTotal) {
+        const done = window._grandTotal - data.length;
+        const pct = Math.round(done / window._grandTotal * 100);
+        if (progTrack) progTrack.classList.remove('hidden');
+        if (progFill) progFill.style.width = Math.min(100, pct) + '%';
+        if (progText) progText.textContent = done + ' / ' + window._grandTotal + ' selesai';
+      } else if (data.length > 0) {
+        window._grandTotal = data.length;
+      }
+
+      if (countSpan) countSpan.textContent = data.length;
+      if (banner) banner.classList.remove("hidden");
+
       if (!data || data.length === 0) {
-        container.innerHTML = '<div class="p-4 bg-gray-100 border border-gray-300 rounded-xl"><p class="text-gray-600">Tidak ada konten LCS yang perlu diupload.</p></div>';
+        container.innerHTML = '<div class="p-6 bg-emerald-50 border border-emerald-200 rounded-xl text-center"><p class="text-emerald-700 font-bold text-lg">✅ Semua konten LCS sudah diupload!</p><p class="text-emerald-600 mt-1">Tidak ada konten yang perlu diupload.</p></div>';
+        if (progText) progText.textContent = 'Semua selesai!';
+        if (progFill) progFill.style.width = '100%';
         if (banner) banner.classList.add("hidden");
         return;
       }
-      
-      // Show banner with count
-      if (countSpan) countSpan.textContent = data.length;
-      if (banner) {
-        banner.classList.remove("hidden");
-      }
-      
-      let html = '<div class="p-4 bg-yellow-50 border border-yellow-200 rounded-xl">' +
-                 '<h3 class="font-bold text-yellow-800 mb-2">Konten LCS yang perlu diupload:</h3>' +
-                 '<ul class="space-y-2" id="pending-items">';
-      
+
+      // Group by month
+      const monthNames = ['Januari','Februari','Maret','April','Mei','Juni',
+                          'Juli','Agustus','September','Oktober','November','Desember'];
+      const groups = {};
       data.forEach(lcs => {
-        html += `<li class="flex items-center justify-between bg-white p-3 rounded-lg shadow-sm">
-          <div>
-            <span class="font-mono font-bold text-blue-600">${lcs.id}</span>
-            <span class="ml-2 text-gray-700">${lcs.title}</span>
-            <span class="ml-2 text-red-500 text-xs font-bold">(${lcs.date})</span>
-          </div>
-          <div class="flex gap-2">
-            ${lcs.link ? `<a href="${lcs.link}" target="_blank" class="bg-green-500 hover:bg-green-600 text-white px-3 py-1 rounded-lg text-sm">Buka</a>` : ''}
-            <button type="button" class="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded-lg text-sm"
-                    data-id="${lcs.id}" data-title="${encodeURIComponent(lcs.title)}" data-date="${lcs.date}" onclick="selectLcs(this)">
-              Pilih
-            </button>
-          </div>
-        </li>`;
+        const parts = (lcs.date || '').split('-');
+        const key = parts.length >= 2 ? parts[0] + '-' + parts[1] : 'unknown';
+        if (!groups[key]) groups[key] = [];
+        groups[key].push(lcs);
       });
-      
-      html += '</ul></div>';
+
+      const sortedKeys = Object.keys(groups).sort().reverse();
+
+      let html = '<div class="p-4 bg-yellow-50 border border-yellow-200 rounded-xl">' +
+                 '<h3 class="font-bold text-yellow-800 mb-3">Konten LCS yang perlu diupload:</h3>' +
+                 '<div class="space-y-2">';
+
+      sortedKeys.forEach((key, idx) => {
+        const items = groups[key];
+        const [year, month] = key.split('-');
+        const monthName = monthNames[parseInt(month) - 1] || month;
+        const label = monthName + ' ' + year;
+        const open = idx === 0;
+
+        html += '<div class="bg-white rounded-lg shadow-sm overflow-hidden border border-gray-200">' +
+          '<button onclick="toggleMonth(this)" type="button" class="w-full flex items-center justify-between px-4 py-3 hover:bg-gray-50 transition">' +
+            '<span class="font-bold text-gray-700 text-base">' + label + '</span>' +
+            '<span class="flex items-center gap-2">' +
+              '<span class="text-sm bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-medium">' + items.length + ' konten</span>' +
+              '<span class="text-gray-400 transition-transform duration-200 ' + (open ? '' : '-rotate-90') + '">▼</span>' +
+            '</span>' +
+          '</button>' +
+          '<div class="border-t border-gray-100 ' + (open ? '' : 'hidden') + '">' +
+            '<ul class="divide-y divide-gray-100 max-h-80 overflow-y-auto">';
+
+        items.forEach(lcs => {
+          const escapedTitle = lcs.title.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+          html += '<li class="flex items-center justify-between p-3 hover:bg-gray-50">' +
+            '<div class="flex-1 min-w-0 mr-2">' +
+              '<div class="flex items-center gap-1.5">' +
+                '<span class="font-mono text-xs text-blue-500 font-bold">' + lcs.id + '</span>' +
+                '<span class="text-xs text-gray-400">|</span>' +
+                '<span class="text-xs text-red-500 font-medium">' + (lcs.date || '') + '</span>' +
+              '</div>' +
+              '<p class="text-sm text-gray-700 truncate mt-0.5">' + lcs.title + '</p>' +
+            '</div>' +
+            '<div class="flex gap-1.5 flex-shrink-0">' +
+              (lcs.link ? '<a href="' + lcs.link + '" target="_blank" class="bg-green-100 hover:bg-green-200 text-green-700 px-3 py-2.5 rounded-lg text-xs font-medium">🔗</a>' : '') +
+              '<button type="button" class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2.5 rounded-lg text-sm font-medium" data-id="' + lcs.id + '" data-title="' + escapedTitle + '" data-date="' + (lcs.date || '') + '" onclick="selectLcs(this)">Pilih</button>' +
+            '</div>' +
+          '</li>';
+        });
+
+        html += '</ul></div></div>';
+      });
+
+      html += '</div></div>';
       container.innerHTML = html;
-      console.log('Pending list rendered, count:', data.length);
+
+      // Auto-select first pending item
+      const firstBtn = container.querySelector('button[data-id]');
+      if (firstBtn) selectLcs(firstBtn);
     } catch (err) {
       console.error('loadPending error:', err);
     }
@@ -307,12 +370,17 @@
     document.getElementById('evidence_comment').disabled = false;
     document.getElementById('evidence_share').disabled = false;
     document.getElementById('submitBtn').disabled = false;
-    document.getElementById('submitBtn').innerHTML = 'Upload LCS';
+    document.getElementById('submitBtn').innerHTML = '🚀 Upload LCS';
     document.getElementById('submitBtn').classList.remove('opacity-75');
 
+    // Highlight selected item, remove others
+    document.querySelectorAll('.lcs-selected').forEach(el => el.classList.remove('lcs-selected', 'bg-blue-50', 'border-l-4', 'border-l-blue-500'));
+    const li = btn.closest('li');
+    if (li) li.classList.add('lcs-selected', 'bg-blue-50', 'border-l-4', 'border-l-blue-500');
+
     const msg = lcsDate
-      ? `LCS dipilih untuk tanggal ${lcsDate}. Silakan upload bukti LIKE, COMMENT, dan SHARE!`
-      : 'LCS dipilih. Silakan upload bukti LIKE, COMMENT, dan SHARE!';
+      ? '✅ Konten dipilih untuk tanggal ' + lcsDate + '. Upload foto LIKE, KOMENTAR, dan BAGIKAN!'
+      : '✅ Konten dipilih. Upload foto LIKE, KOMENTAR, dan BAGIKAN!';
     showToast(msg, true);
   }
 
@@ -331,29 +399,163 @@
     }
   }
 
-  function deleteLcs(lcsId, contentTitle) {
-    if (!confirm(`Hapus LCS ID ${lcsId}? Data akan kembali ke pending dan bisa diupload ulang.`)) {
-      return;
+  function toggleMonth(btn) {
+    const body = btn.nextElementSibling;
+    const arrow = btn.querySelector('.transition-transform');
+    if (body.classList.contains('hidden')) {
+      body.classList.remove('hidden');
+      arrow.classList.remove('-rotate-90');
+    } else {
+      body.classList.add('hidden');
+      arrow.classList.add('-rotate-90');
     }
-    fetch("/lcs/delete", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
+  }
+
+  function previewFile(input, previewId) {
+    const preview = document.getElementById(previewId);
+    if (input.files && input.files[0]) {
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        preview.src = e.target.result;
+        preview.classList.remove('hidden');
+      };
+      reader.readAsDataURL(input.files[0]);
+    } else {
+      preview.classList.add('hidden');
+    }
+  }
+
+  function deleteLcs(lcsId) {
+    if (!confirm('Hapus LCS ini? Data akan kembali ke pending dan bisa diupload ulang.')) return;
+
+    fetch('/lcs/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ lcs_id: lcsId })
     })
     .then(res => res.json())
     .then(data => {
       if (data.success) {
-        showToast("LCS berhasil dihapus dan kembali ke pending ✅", true);
-        setTimeout(() => window.location.reload(), 1500);
+        showToast('✅ LCS berhasil dihapus, kembali ke pending', true);
+        // Remove from history and re-render
+        historyData = historyData.filter(item => String(item[0]) !== String(lcsId));
+        renderHistory();
+        // Reload pending list (restored item appears there)
+        loadPending();
       } else {
-        showToast(data.error || "Gagal menghapus LCS", false);
+        showToast(data.error || 'Gagal menghapus LCS', false);
       }
     })
-    .catch(err => showToast("Error: " + err.message, false));
+    .catch(err => showToast('Error: ' + err.message, false));
+  }
+
+  function renderHistory() {
+    const container = document.getElementById('history-list');
+    const emptyMsg = document.getElementById('history-empty');
+    if (!container) return;
+
+    if (!historyData || historyData.length === 0) {
+      container.innerHTML = '';
+      if (emptyMsg) emptyMsg.classList.remove('hidden');
+      return;
+    }
+    if (emptyMsg) emptyMsg.classList.add('hidden');
+
+    const monthNames = ['Januari','Februari','Maret','April','Mei','Juni',
+                        'Juli','Agustus','September','Oktober','November','Desember'];
+
+    // Group by month from timestamp
+    const groups = {};
+    historyData.forEach(item => {
+      const ts = item[2] || '';
+      const datePart = ts.split(' ')[0] || '';
+      const parts = datePart.split('-');
+      const key = parts.length >= 2 ? parts[0] + '-' + parts[1] : 'unknown';
+      if (!groups[key]) groups[key] = [];
+      groups[key].push(item);
+    });
+
+    const sortedKeys = Object.keys(groups).sort().reverse();
+
+    let html = '<div class="space-y-2">';
+
+    sortedKeys.forEach((key, idx) => {
+      const items = groups[key];
+      const [year, month] = key.split('-');
+      const monthName = monthNames[parseInt(month) - 1] || month;
+      const label = monthName + ' ' + year;
+      const open = idx === 0;
+
+      html += '<div class="bg-white rounded-lg shadow-sm overflow-hidden border border-gray-200">' +
+        '<button onclick="toggleMonth(this)" type="button" class="w-full flex items-center justify-between px-4 py-3 hover:bg-gray-50 transition">' +
+          '<span class="font-bold text-gray-700 text-base">' + label + '</span>' +
+          '<span class="flex items-center gap-2">' +
+            '<span class="text-sm bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full font-medium">' + items.length + ' konten</span>' +
+            '<span class="text-gray-400 transition-transform duration-200 ' + (open ? '' : '-rotate-90') + '">▼</span>' +
+          '</span>' +
+        '</button>' +
+        '<div class="border-t border-gray-100 ' + (open ? '' : 'hidden') + '">' +
+          '<ul class="divide-y divide-gray-100">';
+
+      items.forEach(item => {
+        const lcsId = item[0];
+        const title = item[1] || '-';
+        const ts = item[2] || '';
+        const likePath = item[3] || '';
+        const commentPath = item[4] || '';
+        const sharePath = item[5] || '';
+
+        // Format date: "2026-06-02 12:00:00" → "2 Juni 2026"
+        const dateParts = ts.split(' ');
+        const dateStr = dateParts[0] || '';
+        const d = dateStr.split('-');
+        let formattedDate = dateStr;
+        if (d.length === 3) {
+          formattedDate = parseInt(d[2]) + ' ' + monthNames[parseInt(d[1]) - 1] + ' ' + d[0];
+        }
+
+        const likeUrl = likePath ? '/photos/' + likePath.split('/').pop() : '';
+        const commentUrl = commentPath ? '/photos/' + commentPath.split('/').pop() : '';
+        const shareUrl = sharePath ? '/photos/' + sharePath.split('/').pop() : '';
+        const safeTitle = title.replace(/'/g, "\\'");
+
+        html += '<li class="flex items-center justify-between p-3 hover:bg-gray-50">' +
+          '<div class="flex-1 min-w-0 mr-2">' +
+            '<div class="flex items-center gap-1.5">' +
+              '<span class="font-mono text-xs text-gray-400">#' + lcsId + '</span>' +
+              '<span class="text-xs text-gray-400">|</span>' +
+              '<span class="text-xs text-gray-500">' + formattedDate + '</span>' +
+            '</div>' +
+            '<p class="text-sm font-medium text-gray-800 truncate mt-0.5">' + title + '</p>' +
+            '<div class="flex items-center gap-2 mt-1.5">' +
+              (likeUrl ? '<a href="' + likeUrl + '" target="_blank" class="inline-block bg-blue-50 hover:bg-blue-100 text-blue-600 px-2 py-0.5 rounded text-sm" title="Lihat bukti LIKE">👍</a>' : '<span class="text-sm text-gray-300">👍</span>') +
+              (commentUrl ? '<a href="' + commentUrl + '" target="_blank" class="inline-block bg-green-50 hover:bg-green-100 text-green-600 px-2 py-0.5 rounded text-sm" title="Lihat bukti KOMENTAR">💬</a>' : '<span class="text-sm text-gray-300">💬</span>') +
+              (shareUrl ? '<a href="' + shareUrl + '" target="_blank" class="inline-block bg-purple-50 hover:bg-purple-100 text-purple-600 px-2 py-0.5 rounded text-sm" title="Lihat bukti BAGIKAN">🔄</a>' : '<span class="text-sm text-gray-300">🔄</span>') +
+            '</div>' +
+          '</div>' +
+          '<button onclick="deleteLcs(\'' + lcsId + '\')" class="text-red-400 hover:text-red-600 hover:bg-red-50 px-3 py-2.5 rounded-lg text-lg transition flex-shrink-0 min-w-[44px] min-h-[44px]" title="Hapus LCS ini">🗑️</button>' +
+        '</li>';
+      });
+
+      html += '</ul></div></div>';
+    });
+
+    html += '</div>';
+    container.innerHTML = html;
   }
 
   // Auto load and import from API on page load
   document.addEventListener('DOMContentLoaded', function() {
+    // Parse history data
+    const jsonEl = document.getElementById('history-json');
+    if (jsonEl) {
+      try {
+        historyData = JSON.parse(jsonEl.textContent);
+        renderHistory();
+      } catch(e) {
+        console.error('History parse error:', e);
+      }
+    }
     importPending();
   });
   </script>

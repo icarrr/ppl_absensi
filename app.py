@@ -1952,6 +1952,255 @@ def lcs_download_report():
     return render_template("lcs_download.html", now=now)
 
 
+@app.route("/lcs/download-excel", methods=["GET", "POST"])
+def lcs_download_excel():
+    if "user" not in session:
+        return redirect(url_for("login"))
+
+    user = session["user"]
+    now = datetime.now(ZoneInfo("Asia/Makassar"))
+
+    if request.method == "POST":
+        bulan = int(request.form.get("bulan"))
+        tahun = int(request.form.get("tahun"))
+
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        c.execute("""
+            SELECT lcs_id, content_title, timestamp,
+                   evidence_like_path, evidence_comment_path, evidence_share_path
+            FROM lcs_reports
+            WHERE user_id = ?
+            AND strftime('%m', timestamp) = ?
+            AND strftime('%Y', timestamp) = ?
+            ORDER BY timestamp ASC
+        """, (user["id"], f"{bulan:02d}", str(tahun)))
+        rows = c.fetchall()
+
+        c.execute("SELECT nip FROM users WHERE id=?", (user["id"],))
+        user_nip = c.fetchone()[0] or "-"
+        conn.close()
+
+        if not rows:
+            return "Belum ada data LCS untuk bulan ini", 400
+
+        from openpyxl import Workbook
+        from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+        from openpyxl.utils import get_column_letter
+        from openpyxl.drawing.image import Image as XLImage
+
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Laporan LCS"
+
+        bold_font = Font(bold=True)
+        center_align = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        left_align = Alignment(horizontal="left", vertical="center", wrap_text=True)
+        cell_font = Font(size=10)
+        header_fill = PatternFill(start_color="D9D9D9", end_color="D9D9D9", fill_type="solid")
+        thin_border = Border(
+            left=Side(style="thin"),
+            right=Side(style="thin"),
+            top=Side(style="thin"),
+            bottom=Side(style="thin"),
+        )
+
+        col_letters = ["A", "B", "C", "D", "E", "F"]
+
+        nama_bulan = NAMA_BULAN_ID.get(bulan, str(bulan))
+        r = 1
+
+        # Title rows
+        ws.merge_cells(f"A{r}:F{r}")
+        ws[f"A{r}"] = "LAPORAN PENDERASAN INFORMASI DAN PEMBANGUNAN PERTANIAN"
+        ws[f"A{r}"].font = Font(bold=True, size=14)
+        ws[f"A{r}"].alignment = center_align
+        r += 1
+        ws.merge_cells(f"A{r}:F{r}")
+        ws[f"A{r}"] = f"PENYULUH PERTANIAN TAHUN {tahun}"
+        ws[f"A{r}"].font = Font(bold=True, size=12)
+        ws[f"A{r}"].alignment = center_align
+        r += 2  # blank row
+
+        # Info block
+        info_rows = [
+            ("PERIODE", f"BULAN {nama_bulan.upper()}"),
+            ("Nama Penyuluh", user.get("nama", "-").upper()),
+            ("NIP", user_nip),
+            ("Wilayah Kerja", f"Desa {user.get('desa', '-')}"),
+            ("Provinsi", user.get("provinsi", "-")),
+            ("Kabupaten", user.get("kabupaten", "-")),
+            ("Kecamatan", user.get("kecamatan", "-")),
+            ("BPP", user.get("instansi", "-")),
+        ]
+        for label, value in info_rows:
+            ws[f"A{r}"] = label
+            ws[f"A{r}"].font = bold_font
+            ws[f"B{r}"] = ":"
+            ws[f"C{r}"] = value
+            ws.merge_cells(f"C{r}:F{r}")
+            for c in ["A", "B", "C"]:
+                ws[f"{c}{r}"].alignment = left_align
+            r += 1
+
+        r += 1  # blank row
+
+        # Table header
+        headers = ["No", "Judul Kontent", "Tanggal", "LIKE", "COMMENT", "SHARE"]
+        for i, h in enumerate(headers, 1):
+            cell = ws[f"{col_letters[i-1]}{r}"]
+            cell.value = h
+            cell.font = bold_font
+            cell.alignment = center_align
+            cell.fill = header_fill
+            cell.border = thin_border
+
+        header_row = r
+        r += 1
+
+        # Data rows
+        excel_row_start = r
+        for row_idx, row in enumerate(rows, 1):
+            lcs_id, content_title, timestamp, like_path, comment_path, share_path = row
+
+            ws[f"A{r}"] = row_idx
+            ws[f"A{r}"].alignment = center_align
+            ws[f"A{r}"].border = thin_border
+
+            ws[f"B{r}"] = content_title or "-"
+            ws[f"B{r}"].alignment = left_align
+            ws[f"B{r}"].border = thin_border
+
+            ws[f"C{r}"] = timestamp.split(" ")[0] if timestamp else "-"
+            ws[f"C{r}"].alignment = center_align
+            ws[f"C{r}"].border = thin_border
+
+            # Embed photos for LIKE, COMMENT, SHARE
+            for col_offset, col_letter, path in [
+                (0, "D", like_path),
+                (1, "E", comment_path),
+                (2, "F", share_path),
+            ]:
+                cell = ws[f"{col_letter}{r}"]
+                cell.border = thin_border
+                cell.alignment = center_align
+
+                if path and os.path.exists(path):
+                    try:
+                        # Match PDF: thumbnail at 400px, display at fixed 107×107 box (= 80pt)
+                        img = PILImage.open(path)
+                        if img.mode in ('RGBA', 'P'):
+                            img = img.convert('RGB')
+                        img.thumbnail((400, 400))
+                        buf = BytesIO()
+                        img.save(buf, format="PNG")
+                        buf.seek(0)
+                        xl_img = XLImage(buf)
+                        xl_img.width = 120
+                        xl_img.height = 120
+                        # Build anchor with centering offsets
+                        from openpyxl.drawing.spreadsheet_drawing import OneCellAnchor, AnchorMarker
+                        from openpyxl.drawing.xdr import XDRPositiveSize2D
+                        col_idx = ord(col_letter) - ord('A')
+                        row_idx = r - 1
+                        anchor = OneCellAnchor()
+                        anchor._from = AnchorMarker(col=col_idx, colOff=95000, row=row_idx, rowOff=95000)
+                        anchor.ext = XDRPositiveSize2D(
+                            cx=int(xl_img.width * 9525),
+                            cy=int(xl_img.height * 9525)
+                        )
+                        xl_img.anchor = anchor
+                        ws._images.append(xl_img)
+                        cell.value = ""  # hide text behind image
+                    except Exception:
+                        cell.value = os.path.basename(path)
+                else:
+                    cell.value = os.path.basename(path) if path else "-"
+
+            ws.row_dimensions[r].height = 105
+            r += 1
+
+        excel_row_end = r - 1
+
+        # Apply borders to data range
+        for row_idx_d in range(excel_row_start, excel_row_end + 1):
+            for col_l in col_letters:
+                ws[f"{col_l}{row_idx_d}"].font = cell_font
+
+        # Set column widths
+        col_widths = [6, 50, 14, 20, 20, 20]
+        for i, w in enumerate(col_widths, 1):
+            ws.column_dimensions[col_letters[i-1]].width = w
+
+        r += 1  # blank row
+
+        # Printed date (before signature, matches PDF layout)
+        tgl_cetak = now.strftime("%d %B %Y")
+        ws.merge_cells(f"D{r}:F{r}")
+        ws[f"D{r}"] = f"{user.get('kabupaten', '-').title()}, {tgl_cetak}"
+        ws[f"D{r}"].alignment = Alignment(horizontal="right", vertical="center")
+        r += 2
+
+        # Signature block
+        sig_start = r
+        ws.merge_cells(f"A{r}:C{r}")
+        ws[f"A{r}"] = "Mengetahui"
+        ws[f"A{r}"].font = bold_font
+        ws[f"A{r}"].alignment = center_align
+        r += 1
+
+        sig_titles = [
+            ("KELSI Prov. Sulawesi Barat", "KATIMKER Kab. Polewali Mandar", "Penyuluh Pertanian"),
+        ]
+        for title_row in sig_titles:
+            for col_i, val in enumerate(title_row):
+                cell = ws[f"{col_letters[col_i]}{r}"]
+                cell.value = val
+                cell.alignment = center_align
+            ws.merge_cells(f"D{r}:F{r}")
+            r += 1
+
+        r += 3  # space for signatures
+
+        sig_names = [
+            ("SAFARUDDIN, SP", "A. MUKMIN, SP", user.get("nama", "-").upper()),
+        ]
+        for name_row in sig_names:
+            for col_i, val in enumerate(name_row):
+                cell = ws[f"{col_letters[col_i]}{r}"]
+                cell.value = val
+                cell.font = Font(bold=True, underline="single")
+                cell.alignment = center_align
+            ws.merge_cells(f"D{r}:F{r}")
+            r += 1
+
+        sig_nips = [
+            ("NIP. 197504292014021002", "NIP. 197501022007011010", f"NIP. {user_nip}"),
+        ]
+        for nip_row in sig_nips:
+            for col_i, val in enumerate(nip_row):
+                cell = ws[f"{col_letters[col_i]}{r}"]
+                cell.value = val
+                cell.alignment = center_align
+            ws.merge_cells(f"D{r}:F{r}")
+            r += 1
+
+        buffer = BytesIO()
+        wb.save(buffer)
+        buffer.seek(0)
+
+        uid = uuid.uuid4().hex[:12]
+        filename = f"lcs_report_{user['nama']}_{tahun}_{bulan:02d}_{uid}.xlsx"
+        return send_file(
+            buffer,
+            as_attachment=True,
+            download_name=filename,
+            mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+
+    return render_template("lcs_download.html", now=now)
+
+
 def make_pdf_image(img_path):
     if not img_path or not os.path.exists(img_path):
         return Paragraph("-", getSampleStyleSheet()["Normal"])
