@@ -122,6 +122,11 @@
         </button>
       </form>
 
+      <div id="past-month-container" class="mt-8 hidden">
+        <h3 class="text-lg font-bold text-red-600 mb-4">⚠️ Past Month LCS Belum Diupload</h3>
+        <div id="past-month-list"></div>
+      </div>
+
       <div class="mt-8">
         <h3 class="text-lg font-bold text-gray-700 mb-4">Riwayat Upload LCS</h3>
         <div id="history-container">
@@ -250,6 +255,50 @@
     }
   }
 
+  function parseLcsDate(dateStr) {
+    const p = (dateStr || '').split('-');
+    if (p.length === 3 && p[0].length === 4) return { year: p[0], month: p[1], sortKey: p.join('-') };
+    if (p.length === 3 && p[2].length === 4) return { year: p[2], month: p[1], sortKey: p[2] + '-' + p[1] + '-' + p[0] };
+    return { year: 'unknown', month: '00', sortKey: '' };
+  }
+
+  function renderMonthGroup(label, items, color, open) {
+    const colorMap = {
+      blue: { badge: 'bg-blue-100 text-blue-700', border: 'border-blue-200' },
+      red: { badge: 'bg-red-100 text-red-700', border: 'border-red-200' }
+    };
+    const c = colorMap[color] || colorMap.blue;
+    let h = '<div class="bg-white rounded-lg shadow-sm overflow-hidden border ' + c.border + '">' +
+      '<button onclick="toggleMonth(this)" type="button" class="w-full flex items-center justify-between px-4 py-3 hover:bg-gray-50 transition">' +
+        '<span class="font-bold text-gray-700 text-base">' + label + '</span>' +
+        '<span class="flex items-center gap-2">' +
+          '<span class="text-sm ' + c.badge + ' px-2 py-0.5 rounded-full font-medium">' + items.length + ' konten</span>' +
+          '<span class="text-gray-400 transition-transform duration-200 ' + (open ? '' : '-rotate-90') + '">▼</span>' +
+        '</span>' +
+      '</button>' +
+      '<div class="border-t border-gray-100 ' + (open ? '' : 'hidden') + '">' +
+        '<ul class="divide-y divide-gray-100 max-h-80 overflow-y-auto">';
+    items.forEach(lcs => {
+      const escapedTitle = lcs.title.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+      h += '<li class="flex items-center justify-between p-3 hover:bg-gray-50">' +
+        '<div class="flex-1 min-w-0 mr-2">' +
+          '<div class="flex items-center gap-1.5">' +
+            '<span class="font-mono text-xs text-blue-500 font-bold">' + lcs.id + '</span>' +
+            '<span class="text-xs text-gray-400">|</span>' +
+            '<span class="text-xs text-red-500 font-medium">' + parseLcsDate(lcs.date).sortKey + '</span>' +
+          '</div>' +
+          '<p class="text-sm text-gray-700 truncate mt-0.5">' + lcs.title + '</p>' +
+        '</div>' +
+        '<div class="flex gap-1.5 flex-shrink-0">' +
+          (lcs.link ? '<a href="' + lcs.link + '" target="_blank" class="bg-green-100 hover:bg-green-200 text-green-700 px-3 py-2.5 rounded-lg text-xs font-medium">🔗</a>' : '') +
+          '<button type="button" class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2.5 rounded-lg text-sm font-medium" data-id="' + lcs.id + '" data-title="' + escapedTitle + '" data-date="' + (lcs.date || '') + '" onclick="selectLcs(this)">Pilih</button>' +
+        '</div>' +
+      '</li>';
+    });
+    h += '</ul></div></div>';
+    return h;
+  }
+
   async function loadPending() {
     try {
       const res = await fetch("/lcs/get-pending");
@@ -288,64 +337,63 @@
         return;
       }
 
-      // Group by month
+      // Group by month (mixed formats: YYYY-MM-DD and DD-MM-YYYY)
       const monthNames = ['Januari','Februari','Maret','April','Mei','Juni',
                           'Juli','Agustus','September','Oktober','November','Desember'];
       const groups = {};
       data.forEach(lcs => {
-        const parts = (lcs.date || '').split('-');
-        const key = parts.length >= 2 ? parts[0] + '-' + parts[1] : 'unknown';
+        const d = parseLcsDate(lcs.date);
+        const key = d.year + '-' + d.month.padStart(2, '0');
         if (!groups[key]) groups[key] = [];
         groups[key].push(lcs);
       });
 
       const sortedKeys = Object.keys(groups).sort().reverse();
 
+      // Sort items within each month by date descending (newest first)
+      sortedKeys.forEach(key => {
+        groups[key].sort((a, b) => parseLcsDate(b.date).sortKey.localeCompare(parseLcsDate(a.date).sortKey));
+      });
+
+      // Separate current month from past months
+      const now = new Date();
+      const currentKey = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+      const currentItems = groups[currentKey] || [];
+      const pastKeys = sortedKeys.filter(k => k !== currentKey);
+
       let html = '<div class="p-4 bg-yellow-50 border border-yellow-200 rounded-xl">' +
                  '<h3 class="font-bold text-yellow-800 mb-3">Konten LCS yang perlu diupload:</h3>' +
                  '<div class="space-y-2">';
 
-      sortedKeys.forEach((key, idx) => {
-        const items = groups[key];
-        const [year, month] = key.split('-');
-        const monthName = monthNames[parseInt(month) - 1] || month;
-        const label = monthName + ' ' + year;
-        const open = idx === 0;
-
-        html += '<div class="bg-white rounded-lg shadow-sm overflow-hidden border border-gray-200">' +
-          '<button onclick="toggleMonth(this)" type="button" class="w-full flex items-center justify-between px-4 py-3 hover:bg-gray-50 transition">' +
-            '<span class="font-bold text-gray-700 text-base">' + label + '</span>' +
-            '<span class="flex items-center gap-2">' +
-              '<span class="text-sm bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-medium">' + items.length + ' konten</span>' +
-              '<span class="text-gray-400 transition-transform duration-200 ' + (open ? '' : '-rotate-90') + '">▼</span>' +
-            '</span>' +
-          '</button>' +
-          '<div class="border-t border-gray-100 ' + (open ? '' : 'hidden') + '">' +
-            '<ul class="divide-y divide-gray-100 max-h-80 overflow-y-auto">';
-
-        items.forEach(lcs => {
-          const escapedTitle = lcs.title.replace(/'/g, "\\'").replace(/"/g, '&quot;');
-          html += '<li class="flex items-center justify-between p-3 hover:bg-gray-50">' +
-            '<div class="flex-1 min-w-0 mr-2">' +
-              '<div class="flex items-center gap-1.5">' +
-                '<span class="font-mono text-xs text-blue-500 font-bold">' + lcs.id + '</span>' +
-                '<span class="text-xs text-gray-400">|</span>' +
-                '<span class="text-xs text-red-500 font-medium">' + (lcs.date || '') + '</span>' +
-              '</div>' +
-              '<p class="text-sm text-gray-700 truncate mt-0.5">' + lcs.title + '</p>' +
-            '</div>' +
-            '<div class="flex gap-1.5 flex-shrink-0">' +
-              (lcs.link ? '<a href="' + lcs.link + '" target="_blank" class="bg-green-100 hover:bg-green-200 text-green-700 px-3 py-2.5 rounded-lg text-xs font-medium">🔗</a>' : '') +
-              '<button type="button" class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2.5 rounded-lg text-sm font-medium" data-id="' + lcs.id + '" data-title="' + escapedTitle + '" data-date="' + (lcs.date || '') + '" onclick="selectLcs(this)">Pilih</button>' +
-            '</div>' +
-          '</li>';
-        });
-
-        html += '</ul></div></div>';
-      });
+      // Render current month (or "Tidak ada" if empty)
+      if (currentItems.length > 0) {
+        const [year, month] = currentKey.split('-');
+        const label = monthNames[parseInt(month) - 1] + ' ' + year;
+        html += renderMonthGroup(label, currentItems, 'blue', true);
+      } else {
+        html += '<div class="text-center text-gray-500 py-3">Tidak ada konten pending bulan ini.</div>';
+      }
 
       html += '</div></div>';
       container.innerHTML = html;
+
+      // Render past months into separate container
+      const pastContainer = document.getElementById('past-month-container');
+      const pastList = document.getElementById('past-month-list');
+      if (pastKeys.length > 0) {
+        let pastHtml = '<div class="space-y-2">';
+        pastKeys.forEach((key, idx) => {
+          const [year, month] = key.split('-');
+          const label = monthNames[parseInt(month) - 1] + ' ' + year;
+          pastHtml += renderMonthGroup(label, groups[key], 'red', false);
+        });
+        pastHtml += '</div>';
+        pastList.innerHTML = pastHtml;
+        pastContainer.classList.remove('hidden');
+      } else {
+        pastList.innerHTML = '';
+        pastContainer.classList.add('hidden');
+      }
 
       // Auto-select first pending item
       const firstBtn = container.querySelector('button[data-id]');
@@ -470,12 +518,17 @@
       const ts = item[2] || '';
       const datePart = ts.split(' ')[0] || '';
       const parts = datePart.split('-');
-      const key = parts.length >= 2 ? parts[0] + '-' + parts[1] : 'unknown';
+      const key = parts.length >= 2 ? parts[0] + '-' + parts[1].padStart(2, '0') : 'unknown';
       if (!groups[key]) groups[key] = [];
       groups[key].push(item);
     });
 
     const sortedKeys = Object.keys(groups).sort().reverse();
+
+    // Sort items within each month by timestamp descending (newest first)
+    sortedKeys.forEach(key => {
+      groups[key].sort((a, b) => (b[2] || '').localeCompare(a[2] || ''));
+    });
 
     let html = '<div class="space-y-2">';
 
@@ -484,14 +537,14 @@
       const [year, month] = key.split('-');
       const monthName = monthNames[parseInt(month) - 1] || month;
       const label = monthName + ' ' + year;
-      const open = idx === 0;
+      const open = false;
 
       html += '<div class="bg-white rounded-lg shadow-sm overflow-hidden border border-gray-200">' +
         '<button onclick="toggleMonth(this)" type="button" class="w-full flex items-center justify-between px-4 py-3 hover:bg-gray-50 transition">' +
           '<span class="font-bold text-gray-700 text-base">' + label + '</span>' +
           '<span class="flex items-center gap-2">' +
             '<span class="text-sm bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full font-medium">' + items.length + ' konten</span>' +
-            '<span class="text-gray-400 transition-transform duration-200 ' + (open ? '' : '-rotate-90') + '">▼</span>' +
+            '<span class="text-gray-400 transition-transform duration-200 -rotate-90">▼</span>' +
           '</span>' +
         '</button>' +
         '<div class="border-t border-gray-100 ' + (open ? '' : 'hidden') + '">' +
