@@ -68,10 +68,12 @@ python app.py
 
 ### Default users (from seed.py)
 
-| Username | Password | Role  |
-|----------|----------|-------|
-| afriani  | 12345    | user  |
-| icar     | 12345    | admin |
+On first run, `seed.py` creates these users with **randomly generated passwords**, printed once to the console at seed time. Change them via the admin panel afterwards.
+
+| Username | Role  |
+|----------|-------|
+| afriani  | user  |
+| icar     | admin |
 
 ## Configuration
 
