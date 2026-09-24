@@ -102,3 +102,10 @@ venv.bak/
 .mypy_cache/
 *.db*
 photos/
+
+# Local project memory / planning docs — kept on disk, not part of public repo
+docs/ARCHITECTURE.md
+docs/MEMORY.md
+
+# Hand-built schema dump — app creates schema inline via init_db(); kept local
+init.sql
