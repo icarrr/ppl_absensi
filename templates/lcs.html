@@ -412,7 +412,10 @@
     document.getElementById('lcs_id').value = btn.dataset.id;
     document.getElementById('content_title').value = decodeURIComponent(btn.dataset.title);
     if (lcsDate) {
-      document.getElementById('custom_date').value = lcsDate;
+      // DB stores epusluh dates as DD-MM-YYYY; the native date input only
+      // accepts YYYY-MM-DD. parseLcsDate() normalizes both, so reuse it.
+      const d = parseLcsDate(lcsDate);
+      document.getElementById('custom_date').value = d.sortKey;
     }
     document.getElementById('evidence_like').disabled = false;
     document.getElementById('evidence_comment').disabled = false;

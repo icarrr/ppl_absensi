@@ -35,8 +35,9 @@ def ensure_db_migration():
         app._db_migrated = True
 # CONFIG
 # =====================
-DB_PATH = "absensi.db"
-UPLOAD_DIR = "photos"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_PATH = os.path.join(BASE_DIR, "absensi.db")
+UPLOAD_DIR = os.path.join(BASE_DIR, "photos")
 FONT_PATH = "/usr/share/fonts/truetype/arial/Arial.ttf"
 FONT_SIZE = 35
 TEXT_COLOR = (255, 255, 255)
@@ -149,6 +150,22 @@ def init_db():
     )
     """)
 
+    c.execute("""
+        DELETE FROM lcs_reports
+        WHERE id NOT IN (
+            SELECT id FROM (
+                SELECT id, ROW_NUMBER() OVER (
+                    PARTITION BY user_id, lcs_id
+                    ORDER BY json_extract(epusluh_response,'$.status') DESC, id DESC
+                ) rn FROM lcs_reports
+            ) WHERE rn = 1
+        )
+        """)
+    c.execute("""
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_lcs_reports_user_content
+    ON lcs_reports(user_id, lcs_id)
+    """)
+
     c.execute("PRAGMA table_info(lcs_pending)")
     pending_cols = [col[1] for col in c.fetchall()]
     if "date" not in pending_cols:
@@ -168,6 +185,12 @@ def init_db():
             c.execute("UPDATE lcs_pending SET user_id = ? WHERE user_id IS NULL", (first_user[0],))
             print(f"Migrated existing lcs_pending rows to user_id {first_user[0]}")
 
+    # Normalize legacy DD-MM-YYYY dates to YYYY-MM-DD
+    c.execute("""
+        UPDATE lcs_pending
+        SET date = substr(date,7,4) || '-' || substr(date,4,2) || '-' || substr(date,1,2)
+        WHERE date GLOB '[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9]'
+    """)
 
     conn.commit()
     conn.close()
@@ -353,6 +376,14 @@ def lcs_login(epusluh_username, epusluh_password):
     return None
 
 
+def norm_lcs_date(s):
+    """Normalize DD-MM-YYYY -> YYYY-MM-DD, leave other values untouched."""
+    try:
+        return datetime.strptime(s, "%d-%m-%Y").strftime("%Y-%m-%d")
+    except (ValueError, TypeError):
+        return s or ""
+
+
 def lcs_upload(token, lcs_id, like_path, comment_path, share_path):
     """Upload evidence ke epusluh"""
     try:
@@ -408,7 +439,7 @@ def get_available_lcs_ids(token, user_id):
                     (lcs_id, content_title, link, date, instruction, media_type, viewer_count, user_id)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """, (lcs_id, title, item.get("link", ""),
-                      item.get("date", ""), item.get("instruction", ""),
+                      norm_lcs_date(item.get("date", "")), item.get("instruction", ""),
                       item.get("type", ""), item.get("viewer_count", 0), user_id))
         conn.commit()
         conn.close()
@@ -568,7 +599,7 @@ def login():
                                 (lcs_id, content_title, link, date, instruction, media_type, viewer_count, user_id)
                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                             """, (lcs_id, title, item.get("link", ""),
-                                  item.get("date", ""), item.get("instruction", ""),
+                                  norm_lcs_date(item.get("date", "")), item.get("instruction", ""),
                                   item.get("type", ""), item.get("viewer_count", 0), user[0]))
 
                     conn.commit()
@@ -651,7 +682,7 @@ Index number: {index_number}"""
 
         image = add_watermark(image, watermark)
 
-        filename = f"{now.strftime('%Y%m%d%H%M%S')}_{index_number}.jpg"
+        filename = f"{now.strftime('%Y%m%d%H%M%S%f')}_{index_number}.jpg"
         path = os.path.join(UPLOAD_DIR, filename)
         image.convert("RGB").save(path, quality=95)
 
@@ -716,7 +747,7 @@ Uraian: {uraian or '-'}
         image = add_watermark(image, watermark)
 
         # Simpan foto
-        filename = f"{timestamp.strftime('%Y%m%d%H%M%S')}_kegiatan.jpg"
+        filename = f"{timestamp.strftime('%Y%m%d%H%M%S%f')}_kegiatan_{user['id']}.jpg"
         path = os.path.join(UPLOAD_DIR, filename)
         image.convert("RGB").save(path, quality=90)
 
@@ -1086,7 +1117,9 @@ def manual_absen():
 
         # Simpan foto tanpa watermark
         image = PILImage.open(file.stream).convert("RGB")
-        filename = f"{timestamp.strftime('%Y%m%d%H%M%S')}_manual_{index_number}.jpg"
+        # Filename from real clock, not form-parsed timestamp: form value is
+        # minute-precision, so two same-minute submissions would overwrite.
+        filename = f"{datetime.now(ZoneInfo('Asia/Makassar')).strftime('%Y%m%d%H%M%S%f')}_manual_{index_number}.jpg"
         path = os.path.join(UPLOAD_DIR, filename)
         image.save(path, quality=95)
 
@@ -1577,9 +1610,12 @@ def lcs_upload_page():
         comment_file = request.files["evidence_comment"]
         share_file = request.files["evidence_share"]
 
-        like_filename = f"{timestamp.strftime('%Y%m%d%H%M%S')}_lcs_like_{user['id']}.jpg"
-        comment_filename = f"{timestamp.strftime('%Y%m%d%H%M%S')}_lcs_comment_{user['id']}.jpg"
-        share_filename = f"{timestamp.strftime('%Y%m%d%H%M%S')}_lcs_share_{user['id']}.jpg"
+        # Filename from real clock, not normalized custom_date, so multiple
+        # uploads on the same date don't overwrite each other's evidence.
+        stamp = datetime.now(ZoneInfo("Asia/Makassar")).strftime('%Y%m%d%H%M%S%f')
+        like_filename = f"{stamp}_lcs_like_{user['id']}.jpg"
+        comment_filename = f"{stamp}_lcs_comment_{user['id']}.jpg"
+        share_filename = f"{stamp}_lcs_share_{user['id']}.jpg"
 
         like_path = os.path.join(UPLOAD_DIR, like_filename)
         comment_path = os.path.join(UPLOAD_DIR, comment_filename)
@@ -1589,12 +1625,22 @@ def lcs_upload_page():
         comment_file.save(comment_path)
         share_file.save(share_path)
 
-        status_code, response_text = lcs_upload(token, lcs_id, like_path, comment_path, share_path)
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        c.execute("SELECT 1 FROM lcs_reports WHERE user_id=? AND lcs_id=?", (user["id"], lcs_id))
+        already_reported = c.fetchone() is not None
+        conn.close()
+
+        if already_reported:
+            # Retry of an already-reported content: re-render evidence, skip epusluh POST.
+            status_code, response_text = 200, '{"status":true,"message":"Already reported; evidence refreshed locally"}'
+        else:
+            status_code, response_text = lcs_upload(token, lcs_id, like_path, comment_path, share_path)
 
         conn = sqlite3.connect(DB_PATH)
         c = conn.cursor()
         c.execute("""
-            INSERT INTO lcs_reports 
+            INSERT OR REPLACE INTO lcs_reports 
             (user_id, lcs_id, content_title, timestamp, evidence_like_path, 
              evidence_comment_path, evidence_share_path, epusluh_response)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -1644,24 +1690,11 @@ def lcs_delete():
 
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
-    
-    c.execute("""
-        SELECT evidence_like_path, evidence_comment_path, evidence_share_path
-        FROM lcs_reports
-        WHERE user_id = ? AND lcs_id = ?
-    """, (user["id"], lcs_id))
-    row = c.fetchone()
 
-    if row:
-        for path in row:
-            if path and os.path.exists(path):
-                try:
-                    os.remove(path)
-                except:
-                    pass
-
-        c.execute("DELETE FROM lcs_reports WHERE user_id = ? AND lcs_id = ?", (user["id"], lcs_id))
-        conn.commit()
+    # Evidence files stay on disk — delete only removes the report row so the
+    # content returns to pending for re-upload.
+    c.execute("DELETE FROM lcs_reports WHERE user_id = ? AND lcs_id = ?", (user["id"], lcs_id))
+    conn.commit()
 
     conn.close()
 
@@ -1706,7 +1739,7 @@ def lcs_import_pending():
                 (lcs_id, content_title, link, date, instruction, media_type, viewer_count, user_id)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """, (lcs_id, item.get("title", ""), item.get("link", ""),
-                  item.get("date", ""), item.get("instruction", ""),
+                  norm_lcs_date(item.get("date", "")), item.get("instruction", ""),
                   item.get("type", ""), item.get("viewer_count", 0), user["id"]))
 
         conn.commit()
@@ -1738,15 +1771,7 @@ def lcs_import_manual():
         lcs_id = lcs_data.get("id")
 
         if lcs_id:
-            # Convert date format from "01-04-2026" to "2026-04-01"
-            date_str = lcs_data.get("date", "")
-            if date_str:
-                try:
-                    from datetime import datetime
-                    dt = datetime.strptime(date_str, "%d-%m-%Y")
-                    date_str = dt.strftime("%Y-%m-%d")
-                except:
-                    pass
+            date_str = norm_lcs_date(lcs_data.get("date", ""))
 
             c.execute("""
                 INSERT OR REPLACE INTO lcs_pending
@@ -2255,7 +2280,7 @@ def cron_fetch_lcs():
                         (lcs_id, content_title, link, date, instruction, media_type, viewer_count, user_id)
                         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     """, (lcs_id, item.get("title", ""), item.get("link", ""),
-                          item.get("date", ""), item.get("instruction", ""),
+                          norm_lcs_date(item.get("date", "")), item.get("instruction", ""),
                           item.get("type", ""), item.get("viewer_count", 0), user_id))
                     imported += 1
 
