@@ -1,0 +1,6 @@
+# Never upload local data or secrets with `vercel deploy`.
+.env*
+!.env.example
+*.db*
+photos/
+logs/

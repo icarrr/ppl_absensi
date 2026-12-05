@@ -1,16 +1,22 @@
-import pdfmake from 'pdfmake';
+import PdfPrinter from 'pdfmake';
 
-// Standard PDF fonts (same Helvetica family ReportLab used); no font files, no network or disk access.
-const HELVETICA = { normal: 'Helvetica', bold: 'Helvetica-Bold', italics: 'Helvetica-Oblique', bolditalics: 'Helvetica-BoldOblique' };
-const STANDARD_FONTS = new Set(Object.values(HELVETICA));
-pdfmake.setFonts({ Helvetica: HELVETICA });
-pdfmake.setUrlAccessPolicy(() => false);
-// Built-in font names go through the local-file check; allow only those.
-pdfmake.setLocalAccessPolicy((p) => STANDARD_FONTS.has(p));
+// pdfmake 0.2 (pdfkit 0.15): its dependencies are CommonJS. pdfmake 0.3 pulls ESM-only fontkit/linebreak via
+// require(), which Vercel's Node runtime rejects (ERR_REQUIRE_ESM).
+// Standard PDF fonts (same Helvetica family ReportLab used): no font files, no network access.
+const printer = new PdfPrinter({
+  Helvetica: { normal: 'Helvetica', bold: 'Helvetica-Bold', italics: 'Helvetica-Oblique', bolditalics: 'Helvetica-BoldOblique' },
+});
 
 export const PT = { legalLandscape: [1008, 612], a4: [595.28, 841.89] };
 
-export const render = (doc) => pdfmake.createPdf({ defaultStyle: { font: 'Helvetica' }, ...doc }).getBuffer();
+export const render = (doc) => new Promise((resolve, reject) => {
+  const pdf = printer.createPdfKitDocument({ defaultStyle: { font: 'Helvetica' }, ...doc });
+  const chunks = [];
+  pdf.on('data', (c) => chunks.push(c));
+  pdf.on('end', () => resolve(Buffer.concat(chunks)));
+  pdf.on('error', reject);
+  pdf.end();
+});
 
 export const dataUrl = (jpeg) => `data:image/jpeg;base64,${Buffer.from(jpeg).toString('base64')}`;
 

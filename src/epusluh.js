@@ -16,16 +16,21 @@ export async function loginRaw(username, password) {
     body: JSON.stringify({ username, password }),
     signal: AbortSignal.timeout(30_000),
   });
-  return { status: res.status, json: await res.json().catch(() => null) };
+  const text = await res.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch { /* WAF/HTML error pages */ }
+  return { status: res.status, json, server: res.headers.get('server'), snippet: json ? '' : text.slice(0, 160) };
 }
 
 /** Token or null. */
 export async function login(username, password) {
   if (!username || !password) return null;
   try {
-    const { json } = await loginRaw(username, password);
+    const { status, json, server, snippet } = await loginRaw(username, password);
     const token = json?.data?.token;
-    return json?.status === true && token ? token : null;
+    if (json?.status === true && token) return token;
+    console.error(`LCS Login refused: HTTP ${status} server=${server}`, json?.message ?? snippet.replace(/\s+/g, ' '));
+    return null;
   } catch (e) {
     console.error('LCS Login error:', e.message);
     return null;
