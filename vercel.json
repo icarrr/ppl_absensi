@@ -1,0 +1,24 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": [
+    "sin1"
+  ],
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api"
+    }
+  ],
+  "functions": {
+    "api/index.js": {
+      "includeFiles": "{templates,assets}/**",
+      "maxDuration": 60
+    }
+  },
+  "crons": [
+    {
+      "path": "/cron/fetch-lcs",
+      "schedule": "0 22 * * *"
+    }
+  ]
+}

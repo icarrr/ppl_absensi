@@ -52,7 +52,7 @@
       </thead>
 
       <tbody id="kegiatanTable" class="divide-y">
-        {% for id, nama, timestamp, foto, uraian, hasil in rows %}
+        {% for r in rows %}{% set id = r.id %}{% set nama = r.nama %}{% set timestamp = r.timestamp %}{% set foto = r.foto_path %}{% set uraian = r.uraian %}{% set hasil = r.hasil %}
         <tr class="hover:bg-gray-50 transition">
           <td class="px-4 py-3 font-medium">{{ id }}</td>
 
@@ -74,7 +74,7 @@
 
           <td class="px-4 py-3 text-center">
             {% if foto %}
-              <img src="/{{ foto }}"
+              <img src="{{ foto | photo_url }}"
                    class="mx-auto w-16 h-16 object-cover rounded-lg shadow">
             {% else %}
               -

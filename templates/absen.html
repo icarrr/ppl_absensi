@@ -213,9 +213,11 @@ document.getElementById("captureBtn").onclick = () => {
   if(!captureEnabled || !stream || video.videoWidth === 0) return;
   captureEnabled = false;
   
-  canvas.width = video.videoWidth;
-  canvas.height = video.videoHeight;
-  canvas.getContext("2d").drawImage(video, 0, 0);
+  // Cap the long side at 1296 px (server output size) to stay under Vercel's 4.5 MB body limit.
+  const scale = Math.min(1, 1296 / Math.max(video.videoWidth, video.videoHeight));
+  canvas.width = Math.round(video.videoWidth * scale);
+  canvas.height = Math.round(video.videoHeight * scale);
+  canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
   photoData = canvas.toDataURL("image/jpeg", 0.7);
   
   video.classList.add("hidden");

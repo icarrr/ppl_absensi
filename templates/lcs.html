@@ -150,6 +150,22 @@
   </div>
 
   <script>
+  function shrinkImage(file, max = 1280, quality = 0.75) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const s = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * s);
+        c.height = Math.round(img.height * s);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(img.src);
+        c.toBlob((b) => resolve(b || file), 'image/jpeg', quality);
+      };
+      img.onerror = () => resolve(file);
+      img.src = URL.createObjectURL(file);
+    });
+  }
   let historyData = [];
 
   async function importPending() {
@@ -175,6 +191,11 @@
     const formData = new FormData(e.target);
 
     try {
+      // Downscale evidence (long side 1280, JPEG 0.75) so 3 photos fit Vercel's 4.5 MB request limit.
+      for (const key of ['evidence_like', 'evidence_comment', 'evidence_share']) {
+        const f = formData.get(key);
+        if (f instanceof File && f.size) formData.set(key, await shrinkImage(f), key + '.jpg');
+      }
       const res = await fetch("/lcs", { method: "POST", body: formData });
       if (res.ok) {
         showToast("✅ LCS berhasil diupload!", true);
@@ -570,9 +591,10 @@
           formattedDate = parseInt(d[2]) + ' ' + monthNames[parseInt(d[1]) - 1] + ' ' + d[0];
         }
 
-        const likeUrl = likePath ? '/photos/' + likePath.split('/').pop() : '';
-        const commentUrl = commentPath ? '/photos/' + commentPath.split('/').pop() : '';
-        const shareUrl = sharePath ? '/photos/' + sharePath.split('/').pop() : '';
+        const photoUrl = (p) => !p ? '' : /^https?:\/\//.test(p) ? p : '/photos/' + p.split('/').pop();
+        const likeUrl = photoUrl(likePath);
+        const commentUrl = photoUrl(commentPath);
+        const shareUrl = photoUrl(sharePath);
         const safeTitle = title.replace(/'/g, "\\'");
 
         html += '<li class="flex items-center justify-between p-3 hover:bg-gray-50">' +

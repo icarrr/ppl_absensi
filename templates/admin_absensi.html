@@ -51,7 +51,7 @@
       </thead>
 
       <tbody id="absensiTable" class="divide-y">
-        {% for id, nama, timestamp, foto, watermark in rows %}
+        {% for r in rows %}{% set id = r.id %}{% set nama = r.nama %}{% set timestamp = r.timestamp %}{% set foto = r.foto_path %}{% set watermark = r.watermark_text or '' %}
         <tr class="hover:bg-gray-50 transition">
           <td class="px-4 py-3 font-medium">{{ id }}</td>
 
@@ -64,9 +64,9 @@
           </td>
 
           <td class="px-4 py-3">
-            {% if "datang" in watermark.lower() %}
+            {% if "datang" in (watermark | lower) %}
               <span class="px-3 py-1 text-xs rounded-full bg-green-100 text-green-700">Datang</span>
-            {% elif "pulang" in watermark.lower() %}
+            {% elif "pulang" in (watermark | lower) %}
               <span class="px-3 py-1 text-xs rounded-full bg-blue-100 text-blue-700">Pulang</span>
             {% else %}
               <span class="px-3 py-1 text-xs rounded-full bg-gray-200 text-gray-600">-</span>
@@ -75,7 +75,7 @@
 
           <td class="px-4 py-3 text-center">
             {% if foto %}
-              <img src="/{{ foto }}"
+              <img src="{{ foto | photo_url }}"
                    class="mx-auto w-16 h-16 object-cover rounded-lg shadow">
             {% else %}
               -

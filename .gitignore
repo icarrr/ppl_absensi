@@ -109,3 +109,10 @@ docs/MEMORY.md
 
 # Hand-built schema dump — app creates schema inline via init_db(); kept local
 init.sql
+
+# Node
+node_modules/
+.vercel/
+.vercel
+.env*
+!.env.example
