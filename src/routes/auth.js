@@ -6,7 +6,8 @@ import { upload } from '../upload.js';
 
 const r = Router();
 
-r.get('/', (req, res) => res.redirect(req.session.user ? '/dashboard' : '/login'));
+// Logged out → public landing page; logged in → dashboard.
+r.get('/', (req, res) => (req.session.user ? res.redirect('/dashboard') : res.render('landing.html')));
 
 r.get('/login', (req, res) => res.render('login.html'));
 
@@ -38,7 +39,7 @@ r.post('/login', upload.none(), async (req, res) => {
 
 r.get('/logout', (req, res) => {
   req.session = null;
-  res.redirect('/login');
+  res.redirect('/');
 });
 
 r.get('/dashboard', requireLogin, (req, res) => {

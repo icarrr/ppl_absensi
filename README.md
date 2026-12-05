@@ -18,6 +18,7 @@ Officers use a mobile browser to record GPS-tagged, watermarked attendance photo
 
 ## Features
 
+- **Landing page (`/`)**: public intro page with a link to `/login`; logged-out visitors to any protected page are sent here, and logged-in users go straight to the dashboard.
 - **Attendance (`/absen`)**: camera photo + GPS, resized to 972×1296 and watermarked with time, coordinates, location, status (`datang` before noon, `pulang` 13:00–19:59) and index number.
 - **Activities (`/kegiatan`)**: watermarked photo with description (`uraian`) and result (`hasil`).
 - **LCS (`/lcs`)**: pending content list grouped by month; upload 3 evidence photos per item, which are sent to Epusluh and stored in Blob; delete returns an item to pending; pending list import from the API or pasted JSON.

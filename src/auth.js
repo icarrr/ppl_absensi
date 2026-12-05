@@ -42,7 +42,7 @@ export const isHashed = (pw) => pw.startsWith('pbkdf2:') || pw.startsWith('scryp
 
 export function requireLogin(req, res, next) {
   if (req.session?.user) return next();
-  return res.redirect('/login');
+  return res.redirect('/');
 }
 
 /** For fetch() endpoints: 401 JSON instead of a redirect. */
@@ -52,7 +52,7 @@ export function requireLoginJson(req, res, next) {
 }
 
 export function requireAdmin(req, res, next) {
-  if (!req.session?.user) return res.redirect('/login');
+  if (!req.session?.user) return res.redirect('/');
   if (req.session.user.role !== 'admin') return res.status(403).send('Forbidden');
   return next();
 }
